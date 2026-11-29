@@ -1,0 +1,43 @@
+# Coloriage-feutre — consignes pour Claude
+
+## Le projet
+- Dépôt GitHub : **Tirashi/coloriage-feutre**. Site publié par GitHub Pages depuis `main` : **https://tirashi.github.io/coloriage-feutre/** (l'adresse distingue les majuscules : tout en minuscules ici).
+- But : pour un coloriage numéroté (cahiers Disney, un numéro par case, une couleur par numéro en légende), trouver **le feutre acrylique Nicety le plus proche** de chaque couleur de la légende. Un seul foyer d'utilisateurs (l'utilisateur et sa femme), surtout **sur téléphone**.
+- Appli en HTML/CSS/JS **vanilla, sans build** : le fichier poussé est celui que sert GitHub Pages. Pas de npm ; si ça grossit, répartir en **scripts classiques** (`<script src>`), pas de framework. Bibliothèque externe seulement si nécessaire, via CDN, **version exacte épinglée**.
+- Méthode : chaque couleur → RGB → **CIELAB** (D65), distance **Delta E 2000** ; pour chaque numéro de la légende, les feutres sont classés du plus proche au plus éloigné. Résultat : tableau `numéro du coloriage → feutre conseillé (écart)`, avec un **seuil d'alerte** quand aucun feutre n'est assez proche (idée : proposer alors deux feutres superposés).
+- Données : `feutres.json` (numéro du feutre, nom éventuel, couleur hex, mesurée sur le nuancier). La légende du coloriage est saisie ou importée dans l'appli, **jamais** dans le dépôt.
+- Les couleurs des feutres viennent d'un **nuancier photographié** (traits de chaque feutre sur papier blanc, numéro à côté, lumière du jour, à plat). Le papier blanc sert de référence pour corriger la photo.
+
+## Règles de travail
+- Répondre **en français**.
+- **Justesse des couleurs** : les valeurs hex d'une photo sont des **estimations** (lumière, écran, papier, épaisseur du trait). L'interface le dit ; l'essai sur le papier prime. Ne jamais présenter une correspondance comme exacte. Le calcul Delta E est vérifié par des valeurs de référence connues (jeu de test de Sharma et al.) dans `outils/verifications.js`.
+- **Maquette d'abord** : avant une refonte de l'interface ou un nouveau type d'écran, une petite maquette (artefact, 2 ou 3 directions sur un écran de téléphone, dans `maquettes/`), puis **attendre la validation** de l'utilisateur. Une retouche dans l'interface existante n'en a pas besoin.
+- Développer et pousser **uniquement sur la branche de travail** de la session. Ne pousser sur `main` **que quand l'utilisateur dit « mets à jour main »**, en avance rapide uniquement : `git fetch origin main && git merge-base --is-ancestor origin/main HEAD && git push origin HEAD:main`, puis vérifier avec `git ls-remote origin main` (même empreinte que `HEAD`). Jamais de `--force` sur `main`.
+- Messages de commit en français, écrits dans un fichier puis `git commit -F`.
+- Tests : `node outils/verifications.js` avant chaque push (rapide, sans navigateur : conversions de couleur, Delta E, lecture de `feutres.json`, cas limites comme deux feutres identiques ou une couleur hors seuil). Pas de CI pour l'instant. Capture Playwright seulement quand c'est utile (Chromium est préinstallé : `require('playwright')`, sans `playwright install`).
+- **Sécurité et droits** : aucune donnée personnelle dans le dépôt. **Pas de photo ni de page scannée d'un cahier de coloriage** (droits d'auteur, les pages Disney ne sont pas à nous) : seuls les numéros et les couleurs de la légende, saisis par l'utilisateur, passent dans l'appli, et restent sur son appareil (`localStorage`, dans un `try/catch`).
+- **Crédits** : toute ressource venue d'ailleurs (formules, bibliothèques, polices, images) est citée **dès qu'on l'ajoute** dans la section « Crédits » du `README.md` : nom, créateur, licence, lien vers l'endroit où on l'a prise.
+- Accessibilité : « pas pour le moment ».
+- **Économie de tokens** : rester dans la même conversation en compactant le contexte (`/compact`) ; demandes précises ; peu de captures ; pas de sous-agents ; lire les fichiers par morceaux. Choix du modèle :
+  | Chantier | Modèle |
+  |---|---|
+  | Retouche, texte, doc, saisie de couleurs | Sonnet |
+  | Maquette, discussion d'idées | Sonnet (Opus pour une décision importante) |
+  | Nouvelle fonctionnalité bien définie (lecture d'une photo, mode hors ligne) | opusplan |
+  | Refonte du calcul de couleurs | Opus |
+- Forfait : limite hebdomadaire remise à zéro le mercredi à 19 h ; petits chantiers plutôt en fin de semaine.
+
+## Tenir la documentation à jour
+**Cycle d'un projet** : **idée** = quelques lignes dans `IDEES.md` ; dès qu'on la travaille (maquette, décisions), elle devient un **chantier** avec son fichier `specs/<chantier>.md`, et `IDEES.md` ne garde qu'une ligne qui y renvoie. Ne rien effacer : une idée abandonnée garde une ligne (❌ et la raison).
+
+À chaque chantier, quand c'est pertinent : `CLAUDE.md` (nouvelle règle, **une ligne** dans « En cours »), `README.md` (description pour les utilisateurs, crédits), `IDEES.md` (✅ quand c'est fait, ❌ et la raison quand c'est abandonné).
+
+## Leçons apprises (reprises des autres dépôts)
+- GitHub Pages **distingue les majuscules** dans l'adresse (404 sur Patron-crochet le 29/11).
+- Une feuille de style qui met `display` sur un élément annule l'attribut `hidden` : garder `[hidden]{display:none!important}`.
+- Si l'appli devient installable (PWA) : `sw.js` sert les fichiers **réseau d'abord**, tout nouveau fichier va dans la liste de cache, et `VERSION` change à chaque modification d'un fichier servi. Après une mise à jour de `main`, dire à l'utilisateur de recharger (fermer et rouvrir l'appli deux fois).
+- Le site GitHub Pages et les CDN **ne sont pas joignables** depuis l'environnement de Claude (proxy 403) : vérifier le déploiement avec les outils GitHub (run « pages build and deployment »), les versions de bibliothèques sur `registry.npmjs.org`, puis demander un essai sur le téléphone.
+- Une maquette = **une** idée, avec seulement ce qui a été demandé ; les ajouts se proposent en texte, à part.
+
+## En cours / à vérifier
+- **Démarrage** (29/11) : dépôt créé, GitHub Pages configuré, ce fichier en place. Prochaine étape : `feutres.json` à partir du nuancier, puis le calcul et un premier écran (voir `IDEES.md`).
