@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <main id="appli">
@@ -103,6 +103,19 @@
     <div id="liste-coloriages" class="liste"></div>
   </section>
 
+  <!-- Quel feutre prendre ? -->
+  <section id="ecran-correspondance" class="ecran" hidden>
+    <header class="barre">
+      <button type="button" id="corr-retour" class="retour" aria-label="Retour">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <h1>Quel feutre prendre ?</h1>
+    </header>
+    <p id="corr-sous" class="info"></p>
+    <div id="corr-liste" class="cartes"></div>
+    <p class="note">Les couleurs viennent de photos : ce sont des estimations. Essaie le feutre sur le papier avant de colorier.</p>
+  </section>
+
 </main>
 
 <nav id="nav" aria-label="Sections">
@@ -111,7 +124,7 @@
 </nav>
 
 <input type="file" id="fichier" accept="image/*" hidden>
-<script src="js/couleurs.js?v=2"></script>
-<script src="js/app.js?v=2"></script>
+<script src="js/couleurs.js?v=3"></script>
+<script src="js/app.js?v=3"></script>
 </body>
 </html>

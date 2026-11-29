@@ -347,6 +347,7 @@
       '<div class="projet"><div class="texte"><div class="nom">' + esc(p.titre) + '</div>' +
       '<div class="petit">' + pluriel(p.legende.length, 'couleur', 'couleurs') + ' · ' + new Date(p.maj).toLocaleDateString('fr-FR') + '</div>' +
       '<div class="bande">' + p.legende.filter((l) => hexOk(l.c)).map((l) => '<i style="background:' + l.c + '"></i>').join('') + '</div></div>' +
+      '<button type="button" class="bouton compact" data-corr="' + esc(p.id) + '">Quel feutre ?</button>' +
       '<button type="button" class="x" data-suppr="' + i + '" aria-label="Supprimer ' + esc(p.titre) + '">✕</button></div>').join('')
       : '<p class="vide">Aucun coloriage pour l\'instant.</p>';
   }
@@ -355,6 +356,33 @@
     avant: (p) => confirm('Supprimer « ' + p.titre + ' » ?')
   });
   $('#btn-nouveau').addEventListener('click', () => { location.hash = '#nouveau'; });
+  $('#liste-coloriages').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-corr]');
+    if (b) location.hash = '#correspondance/' + b.dataset.corr;
+  });
+
+  // ----- Quel feutre prendre ? -----
+  function rendreCorrespondance(id) {
+    const p = etat.projets.find((x) => x.id === id);
+    const liste = $('#corr-liste');
+    if (!p) { location.hash = '#coloriages'; return; }
+    const legende = p.legende.filter((l) => numOk(l.n) && hexOk(l.c));
+    $('#corr-sous').textContent = p.titre + ' · ' + pluriel(legende.length, 'couleur', 'couleurs') + ', ' + pluriel(etat.feutres.length, 'feutre comparé', 'feutres comparés');
+    if (!etat.feutres.length) {
+      liste.innerHTML = '<p class="vide">Aucun feutre enregistré : ajoute d\'abord ta boîte dans « Mes feutres ».</p>';
+      return;
+    }
+    liste.innerHTML = C.correspondance(legende, etat.feutres).map((r) => {
+      const niveau = r.ecart <= C.SEUIL_PROCHE ? '' : r.ecart <= C.SEUIL_ALERTE ? ' moyen' : ' alerte';
+      const texte = niveau === '' ? 'Très proche' : niveau === ' moyen' ? 'Un peu différent' : 'Aucun assez proche';
+      return '<div class="carte' + (niveau === ' alerte' ? ' alerte' : '') + '">' +
+        '<div class="case">Case<b>' + esc(r.n) + '</b></div>' +
+        '<div class="duo"><i style="background:' + r.c + '"></i><i style="background:' + r.feutre.c + '"></i></div>' +
+        '<div class="feutre">Feutre<b>' + esc(r.feutre.n) + '</b><span class="etat' + niveau + '">' + texte + '</span>' +
+        '<span>écart ' + r.ecart.toFixed(1).replace('.', ',') + '</span></div></div>';
+    }).join('');
+  }
+  $('#corr-retour').addEventListener('click', () => { location.hash = '#coloriages'; });
 
   // ----- Écrans -----
   function afficher(nom) {
@@ -366,11 +394,12 @@
     else if (nom === 'coloriages') rendreColoriages();
     else if (nom === 'nouveau') rendreNouveau();
     else if (nom === 'photo') rendrePhoto();
+    else if (nom === 'correspondance') rendreCorrespondance(location.hash.split('/')[1] || '');
     window.scrollTo(0, 0);
   }
   function route() {
-    let nom = location.hash.slice(1) || 'feutres';
-    if (['feutres', 'coloriages', 'nouveau', 'photo'].indexOf(nom) < 0) nom = 'feutres';
+    let nom = (location.hash.slice(1) || 'feutres').split('/')[0];
+    if (['feutres', 'coloriages', 'nouveau', 'photo', 'correspondance'].indexOf(nom) < 0) nom = 'feutres';
     if (nom === 'photo' && !etat.rev) { nom = 'feutres'; history.replaceState(null, '', '#feutres'); }
     afficher(nom);
   }

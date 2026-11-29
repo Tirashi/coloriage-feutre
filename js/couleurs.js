@@ -379,6 +379,22 @@
     return { papier, elements: ordre.map((e) => ({ c: e.c, cx: e.cx, cy: e.cy, aire: e.aire })) };
   }
 
+  // Pour chaque couleur de la légende ({ n, c }), le feutre ({ n, c }) le plus proche en Delta E 2000.
+  // Renvoie [{ n, c, feutre, ecart }] dans l'ordre de la légende ; feutre = null s'il n'y a aucun feutre.
+  const SEUIL_PROCHE = 3, SEUIL_ALERTE = 8;
+  function correspondance(legende, feutres) {
+    const labs = feutres.map((f) => hexVersLab(f.c));
+    return legende.map((l) => {
+      const lab = hexVersLab(l.c);
+      let meilleur = null, ecart = Infinity;
+      labs.forEach((fl, i) => {
+        const e = deltaE2000(lab, fl);
+        if (e < ecart) { ecart = e; meilleur = feutres[i]; }
+      });
+      return { n: l.n, c: l.c, feutre: meilleur, ecart: meilleur ? ecart : null };
+    });
+  }
+
   // Couleur touchée sur la photo (médiane d'un petit carré), avec balance des blancs
   function echantillon(img, x, y, papier, rayon) {
     const r = rayon || Math.max(2, Math.round(Math.min(img.width, img.height) * 0.008));
@@ -584,7 +600,7 @@
     return { elements: elements, colonnes: L, lignes: retenues.length, manquants: manquants };
   }
 
-  const API = { hexVersRgb, rgbVersHex, rgbVersLab, hexVersLab, deltaE2000, balanceBlancs, estimerPapier, fondLocal, analyserImage, analyserNuancier, echantillon };
+  const API = { hexVersRgb, rgbVersHex, rgbVersLab, hexVersLab, deltaE2000, balanceBlancs, estimerPapier, fondLocal, analyserImage, analyserNuancier, echantillon, correspondance, SEUIL_PROCHE, SEUIL_ALERTE };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else racine.Couleurs = API;
 })(typeof window !== 'undefined' ? window : this);

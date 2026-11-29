@@ -67,3 +67,19 @@ input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #1780
 #nav a[aria-current=page]{color:var(--vert);font-weight:700;box-shadow:inset 0 3px 0 var(--vert)}
 .premier{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 20px 0;padding:10px 14px;border:1px solid var(--trait);border-radius:14px;background:#fff;font-size:14px;font-weight:700}
 .premier input{width:72px;text-align:center;font-weight:700}
+.cartes{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding:0 20px}
+.carte{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #D9D1C0;border-radius:16px;background:#fff}
+.carte .case{display:flex;flex-direction:column;align-items:center;gap:4px;width:56px;font-size:12px;color:var(--doux)}
+.carte .case b{font-size:26px;line-height:1;color:var(--texte)}
+.duo{display:flex;flex:none}
+.duo i{width:44px;height:52px;border:1px solid rgba(0,0,0,.15)}
+.duo i:first-child{border-radius:12px 0 0 12px}
+.duo i:last-child{border-radius:0 12px 12px 0;border-left:0}
+.carte .feutre{flex:1;display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:12px;color:var(--doux)}
+.carte .feutre b{font-size:32px;line-height:1;color:var(--vert)}
+.etat{font-size:12px;font-weight:500;padding:3px 8px;border-radius:999px;background:#E3F1EC;color:#0F6B5A}
+.etat.moyen{background:#FCEBD2;color:#7A4A00}
+.etat.alerte{background:#FBE4E0;color:#9B2C1F}
+.carte.alerte .feutre b{color:#9B2C1F}
+.projet .texte{cursor:pointer}
+.projet .bouton.compact{flex:none}

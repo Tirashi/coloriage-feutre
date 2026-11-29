@@ -110,6 +110,16 @@ const ecart = (hex, rgb) => C.deltaE2000(C.hexVersLab(hex), C.rgbVersLab(rgb[0],
 }
 
 {
+  // Correspondance : feutre le plus proche, feutre identique = écart 0, seuils, aucun feutre
+  const boite = [{ n: '001', c: '#ff0000' }, { n: '002', c: '#00aa00' }, { n: '003', c: '#0000ff' }];
+  const r = C.correspondance([{ n: '1', c: '#fe0101' }, { n: '2', c: '#00aa00' }, { n: '3', c: '#ffd000' }], boite);
+  verifier('correspondance : le rouge proche', r[0].feutre.n === '001' && r[0].ecart < 2, r[0].feutre.n + ' ' + r[0].ecart);
+  verifier('correspondance : feutre identique, écart 0', r[1].feutre.n === '002' && r[1].ecart < 0.001);
+  verifier('correspondance : jaune loin de la boîte = alerte', r[2].ecart > C.SEUIL_ALERTE, String(r[2].ecart));
+  verifier('correspondance : sans feutre', C.correspondance([{ n: '1', c: '#ffffff' }], [])[0].feutre === null);
+}
+
+{
   // Légende en colonne, page dans l'ombre (fond dégradé), un carré gris pâle au milieu et un carré
   // collé au bord : les 7 carrés doivent être trouvés, dans l'ordre de haut en bas.
   const img = image(120, 300, [190, 195, 205]);
