@@ -41,3 +41,4 @@
 
 ## En cours / à vérifier
 - **Démarrage** (29/11) : dépôt créé, GitHub Pages configuré, ce fichier en place. Prochaine étape : `feutres.json` à partir du nuancier, puis le calcul et un premier écran (voir `IDEES.md`).
+- **Maquette 1** (29/11) : [maquette](https://claude.ai/artifact/PjQEFv2qzYG2Qc3oWfUdpV), direction **A « liste claire »** choisie (thème clair, vert `#17806D`, Inter ; feutres en lignes, « Ajouter par photo » avec numéros à vérifier, projet = titre + légende). Écrans : Mes feutres, Après la photo d'un nuancier, Nouveau coloriage. Pas encore programmée.
