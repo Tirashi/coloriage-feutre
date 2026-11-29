@@ -7,6 +7,7 @@
 
   const hexOk = (h) => typeof h === 'string' && /^#[0-9a-f]{6}$/i.test(h);
   const numOk = (n) => typeof n === 'string' && /^[0-9A-Za-z]{1,6}$/.test(n);
+  const norm = (n) => (/^\d{1,3}$/.test(n) ? n.padStart(3, '0') : n);   // 7 → 007, comme sur les feutres
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pluriel = (n, un, plus) => n + ' ' + (n > 1 ? plus : un);
   const comparer = (a, b) => {
@@ -36,6 +37,7 @@
     rev: null,       // photo en cours de lecture : { cible, mode, lignes, canvas, data, papier }
     attente: null    // photo demandée : { cible, mode }
   };
+  etat.feutres.forEach((f) => { f.n = norm(f.n); });
   etat.feutres.sort(comparer);
   const sauverFeutres = () => ecrire(CLE_F, etat.feutres);
   const sauverProjets = () => ecrire(CLE_P, etat.projets);
@@ -100,11 +102,11 @@
   $('#btn-main-feutre').addEventListener('click', () => {
     const f = $('#form-main');
     f.hidden = !f.hidden;
-    if (!f.hidden) { $('#main-n').value = String(prochain(etat.feutres)); $('#main-n').focus(); }
+    if (!f.hidden) { $('#main-n').value = norm(String(prochain(etat.feutres))); $('#main-n').focus(); }
   });
   $('#form-main').addEventListener('submit', (e) => {
     e.preventDefault();
-    const n = $('#main-n').value.trim(), c = $('#main-c').value;
+    const n = norm($('#main-n').value.trim()), c = $('#main-c').value;
     if (!numOk(n) || !hexOk(c)) return message('Numéro : lettres et chiffres, 6 caractères au plus.');
     etat.feutres = etat.feutres.filter((f) => f.n !== n);
     etat.feutres.push({ n: n, c: c.toLowerCase(), src: 'main' });
@@ -134,12 +136,22 @@
 
   const suivant = () => prochain((etat.rev.cible === 'feutres' ? etat.feutres : etat.brouillon.legende).concat(etat.rev.lignes));
 
+  // Copie réduite (560 px au plus) pour la lecture des carrés et des pastilles
+  function reduire(cv) {
+    const k = Math.min(1, 560 / Math.max(cv.width, cv.height));
+    const pt = document.createElement('canvas');
+    pt.width = Math.max(1, Math.round(cv.width * k)); pt.height = Math.max(1, Math.round(cv.height * k));
+    const ctx = pt.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(cv, 0, 0, pt.width, pt.height);
+    return { k: k, data: ctx.getImageData(0, 0, pt.width, pt.height) };
+  }
+
   async function traiterPhoto(fichier) {
     const att = etat.attente;
     if (!att) return;
     try {
       const im = await chargerImage(fichier);
-      const k = Math.min(1, 560 / Math.max(im.naturalWidth, im.naturalHeight));
+      const k = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight));
       const cv = document.createElement('canvas');
       cv.width = Math.max(1, Math.round(im.naturalWidth * k));
       cv.height = Math.max(1, Math.round(im.naturalHeight * k));
@@ -149,13 +161,20 @@
 
       if (!etat.rev || etat.rev.cible !== att.cible) etat.rev = { cible: att.cible, lignes: [] };
       const rev = etat.rev;
-      rev.lignes.forEach((l) => { delete l.x; delete l.y; });
+      rev.lignes.forEach((l) => { delete l.x; delete l.y; delete l.dec; });
       rev.mode = att.mode; rev.canvas = cv; rev.data = data;
       rev.papier = C.estimerPapier(data);
-      rev.trouves = 0;
-      if (att.mode !== 'un') {
-        const res = C.analyserImage(data, { mode: att.mode, papier: rev.papier });
-        res.elements.forEach((el) => rev.lignes.push({ n: String(suivant()), c: el.c, x: el.cx, y: el.cy }));
+      rev.trouves = 0; rev.grille = null; rev.depart = 1;
+      if (att.mode === 'traits') rev.grille = C.analyserNuancier(data);
+      if (rev.grille) {
+        rev.grille.elements.forEach((el) => rev.lignes.push({ n: norm(String(rev.depart + el.dec)), c: el.c, x: el.cx, y: el.cy, dec: el.dec }));
+        rev.trouves = rev.grille.elements.length;
+      } else if (att.mode !== 'un') {
+        const pt = reduire(cv);
+        const res = C.analyserImage(pt.data, { mode: att.mode });
+        res.elements.forEach((el) => rev.lignes.push({
+          n: att.cible === 'feutres' ? norm(String(suivant())) : String(suivant()), c: el.c, x: el.cx / pt.k, y: el.cy / pt.k
+        }));
         rev.trouves = res.elements.length;
       }
       if (location.hash === '#photo') afficher('photo'); else location.hash = '#photo';
@@ -170,16 +189,18 @@
   function dessinerPhoto() {
     const rev = etat.rev, cv = $('#photo-canvas');
     cv.width = rev.canvas.width; cv.height = rev.canvas.height;
-    const ctx = cv.getContext('2d');
+    const ctx = cv.getContext('2d'), u = cv.width / 560;
     ctx.drawImage(rev.canvas, 0, 0);
-    ctx.font = 'bold 13px Inter, system-ui, sans-serif';
+    const dense = rev.lignes.length > 40;   // grande grille : de petits ronds, sans numéros
+    ctx.font = 'bold ' + Math.round(13 * u) + 'px Inter, system-ui, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     rev.lignes.forEach((l) => {
       if (l.x == null) return;
-      ctx.beginPath(); ctx.arc(l.x, l.y, 13, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(l.x, l.y, (dense ? 4 : 13) * u, 0, Math.PI * 2);
+      if (dense) { ctx.lineWidth = 1.5 * u; ctx.strokeStyle = '#17806D'; ctx.stroke(); return; }
       ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fill();
-      ctx.lineWidth = 3; ctx.strokeStyle = '#17806D'; ctx.stroke();
-      ctx.fillStyle = '#1F1D18'; ctx.fillText(l.n, l.x, l.y + 1);
+      ctx.lineWidth = 3 * u; ctx.strokeStyle = '#17806D'; ctx.stroke();
+      ctx.fillStyle = '#1F1D18'; ctx.fillText(l.n, l.x, l.y + u);
     });
   }
 
@@ -188,7 +209,16 @@
     $('#photo-titre').textContent = feutres ? 'Ajouter des feutres' : 'Photo de la légende';
     dessinerPhoto();
     let info;
-    if (rev.mode === 'un') info = n ? 'Vérifie le numéro. Touche la photo pour ajouter un autre feutre.' : 'Touche le carré colorié du feutre sur la photo.';
+    const premier = $('#photo-premier');
+    premier.hidden = !rev.grille;
+    if (rev.grille && document.activeElement !== $('#premier-n')) $('#premier-n').value = String(rev.depart);
+    if (rev.grille) {
+      const g = rev.grille, pris = new Set(rev.lignes.map((l) => l.n));
+      const manq = g.manquants.map((d) => norm(String(rev.depart + d))).filter((m) => !pris.has(m));
+      info = pluriel(rev.trouves, 'feutre repéré', 'feutres repérés') + ' (' + g.lignes + ' lignes de ' + g.colonnes + ') d\'après les numéros imprimés. ' +
+        'Les numéros suivent l\'ordre de la grille : vérifie le premier.' +
+        (manq.length ? ' Pas repérés : ' + manq.slice(0, 8).join(', ') + (manq.length > 8 ? '…' : '') + '. Touche la photo pour les ajouter.' : '');
+    } else if (rev.mode === 'un') info = n ? 'Vérifie le numéro. Touche la photo pour ajouter un autre feutre.' : 'Touche le carré colorié du feutre sur la photo.';
     else if (!rev.trouves && !n) info = 'Aucune couleur repérée. Touche les carrés coloriés sur la photo, ou refais la photo à plat, en pleine lumière.';
     else info = (rev.trouves ? pluriel(rev.trouves, 'couleur repérée', 'couleurs repérées') + ' sur la photo. ' : '') + 'Vérifie les numéros. Touche la photo pour en ajouter une.';
     $('#photo-info').textContent = info;
@@ -204,8 +234,21 @@
     const rev = etat.rev, cv = $('#photo-canvas'), r = cv.getBoundingClientRect();
     if (!rev) return;
     const x = (e.clientX - r.left) * cv.width / r.width, y = (e.clientY - r.top) * cv.height / r.height;
-    rev.lignes.push({ n: String(suivant()), c: C.echantillon(rev.data, x, y, rev.papier), x: x, y: y });
+    let ligne = { c: C.echantillon(rev.data, x, y, rev.papier), x: x, y: y };
+    const pris = new Set(rev.lignes.map((l) => l.n));
+    const libre = rev.grille ? rev.grille.manquants.map((d) => norm(String(rev.depart + d))).filter((m) => !pris.has(m)) : [];
+    ligne.n = libre.length ? libre[0] : (rev.cible === 'feutres' ? norm(String(suivant())) : String(suivant()));
+    rev.lignes.push(ligne);
     rendrePhoto();
+  });
+
+  $('#premier-n').addEventListener('input', (e) => {
+    const rev = etat.rev, v = parseInt(e.target.value, 10);
+    if (!rev || !rev.grille || !isFinite(v) || v < 0 || v > 9999) return;
+    rev.depart = v;
+    rev.lignes.forEach((l) => { if (l.dec != null) l.n = norm(String(v + l.dec)); });
+    $('#photo-liste').innerHTML = htmlEditable(rev.lignes, 'feutre', false);
+    dessinerPhoto();
   });
 
   function erreurPhoto(t) { const p = $('#photo-erreur'); p.textContent = t; p.hidden = false; }
@@ -213,6 +256,7 @@
     const rev = etat.rev;
     if (!rev || !rev.lignes.length) return erreurPhoto('Aucune couleur à ajouter. Touche la photo pour en choisir une.');
     const vus = new Set();
+    if (rev.cible === 'feutres') rev.lignes.forEach((l) => { l.n = norm(String(l.n).trim()); });
     for (const l of rev.lignes) {
       if (!numOk(l.n)) return erreurPhoto('Un numéro manque ou est trop long (lettres et chiffres, 6 au plus).');
       if (vus.has(l.n)) return erreurPhoto('Le numéro ' + l.n + ' est utilisé deux fois.');

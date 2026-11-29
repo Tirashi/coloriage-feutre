@@ -215,7 +215,195 @@
     return rgbVersHex(eq[0], eq[1], eq[2]);
   }
 
-  const API = { hexVersRgb, rgbVersHex, rgbVersLab, hexVersLab, deltaE2000, balanceBlancs, estimerPapier, analyserImage, echantillon };
+  // Nuancier imprimé : une grille de pastilles avec leur numéro écrit dessous (ex. cartes Nicety).
+  // On repère les chiffres (petites taches sombres de même hauteur), on les regroupe en étiquettes,
+  // on lit la grille (lignes, colonnes) et on prélève la couleur de la pastille au-dessus de chaque
+  // étiquette : les pastilles très pâles sont donc trouvées aussi. Les numéros se déduisent de la
+  // position (ordre de lecture) : l'appli ne lit pas les chiffres eux-mêmes.
+  // Renvoie null si la photo n'a pas cette forme, sinon
+  // { elements: [{ c, cx, cy, dec }], colonnes, lignes, manquants: [dec…] } où dec = rang dans la grille (0 = premier).
+  function analyserNuancier(img) {
+    const w = img.width, h = img.height, d = img.data, n = w * h;
+    const lum = new Uint8Array(n), histo = new Uint32Array(256);
+    for (let i = 0; i < n; i++) {
+      const p = i * 4, l = ((d[p] * 299 + d[p + 1] * 587 + d[p + 2] * 114) / 1000) | 0;
+      lum[i] = l; histo[l]++;
+    }
+    let cumul = 0, clair = 255;
+    for (let l = 255; l >= 0; l--) { cumul += histo[l]; if (cumul >= n * 0.3) { clair = l; break; } }
+    const sombre = Math.round(clair * 0.55);
+
+    // Taches sombres (composantes connexes, sans garder la liste des pixels)
+    const vu = new Uint8Array(n), pile = new Int32Array(n), taches = [];
+    for (let s = 0; s < n; s++) {
+      if (lum[s] >= sombre || vu[s]) continue;
+      let haut = 0, aire = 0, x0 = w, x1 = 0, y0 = h, y1 = 0, sx = 0, sy = 0;
+      pile[haut++] = s; vu[s] = 1;
+      while (haut) {
+        const i = pile[--haut], x = i % w, y = (i - x) / w;
+        aire++; sx += x; sy += y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x > 0 && lum[i - 1] < sombre && !vu[i - 1]) { vu[i - 1] = 1; pile[haut++] = i - 1; }
+        if (x < w - 1 && lum[i + 1] < sombre && !vu[i + 1]) { vu[i + 1] = 1; pile[haut++] = i + 1; }
+        if (y > 0 && lum[i - w] < sombre && !vu[i - w]) { vu[i - w] = 1; pile[haut++] = i - w; }
+        if (y < h - 1 && lum[i + w] < sombre && !vu[i + w]) { vu[i + w] = 1; pile[haut++] = i + w; }
+      }
+      taches.push({ aire: aire, x0: x0, x1: x1, y0: y0, y1: y1, w: x1 - x0 + 1, h: y1 - y0 + 1, cx: sx / aire, cy: sy / aire });
+    }
+
+    // Hauteur d'un chiffre : la hauteur la plus fréquente parmi les petites taches plus hautes que larges
+    const hist = new Uint32Array(130);
+    taches.forEach((t) => { if (t.aire >= 8 && t.h >= 6 && t.h < 128 && t.w <= 1.3 * t.h) hist[t.h]++; });
+    let ref = 0, meilleur = 0;
+    for (let k = 6; k < 127; k++) {
+      const sc = hist[k - 1] + hist[k] + hist[k + 1];
+      if (sc > meilleur) { meilleur = sc; ref = k; }
+    }
+    if (meilleur < 18) return null;
+    const tolH = Math.max(2, 0.2 * ref);
+    // Deux chiffres qui se touchent (« 44 ») forment une seule tache, deux fois plus large
+    const chiffres = taches.filter((t) => Math.abs(t.h - ref) <= tolH && t.w <= 2.4 * ref && t.aire >= ref)
+      .map((t) => { t.nb = t.w > 1.9 * ref ? 3 : (t.w > 1.2 * ref ? 2 : 1); return t; })
+      .sort((a, b) => a.cx - b.cx);
+
+    // Étiquettes : chiffres voisins sur une même ligne
+    const parent = chiffres.map((_, i) => i);
+    const racine = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+    for (let i = 0; i < chiffres.length; i++) {
+      for (let j = i + 1; j < chiffres.length && chiffres[j].cx - chiffres[i].cx < 3 * ref; j++) {
+        const ecart = chiffres[j].x0 - chiffres[i].x1;
+        if (Math.abs(chiffres[i].cy - chiffres[j].cy) < 0.35 * ref && ecart <= 0.9 * ref && ecart >= -0.3 * ref) parent[racine(j)] = racine(i);
+      }
+    }
+    const groupes = {};
+    chiffres.forEach((t, i) => { (groupes[racine(i)] = groupes[racine(i)] || []).push(t); });
+    const etiquettes = [];
+    Object.keys(groupes).forEach((k) => {
+      const g = groupes[k];
+      const nbChiffres = g.reduce((a, t) => a + t.nb, 0);
+      if (nbChiffres < 2 || nbChiffres > 4) return;
+      const x0 = Math.min.apply(null, g.map((t) => t.x0)), x1 = Math.max.apply(null, g.map((t) => t.x1));
+      etiquettes.push({ nb: nbChiffres, cx: (x0 + x1) / 2, cy: g.reduce((a, t) => a + t.cy, 0) / g.length, x0: x0, x1: x1,
+        y0: Math.min.apply(null, g.map((t) => t.y0)), y1: Math.max.apply(null, g.map((t) => t.y1)) });
+    });
+    if (etiquettes.length < 6) return null;
+    // Les vrais numéros se ressemblent (même nombre de chiffres, même largeur) : on écarte le reste (titres, texte)
+    const parNb = {};
+    etiquettes.forEach((e) => { parNb[e.nb] = (parNb[e.nb] || 0) + 1; });
+    let nbType = 0;
+    Object.keys(parNb).forEach((k) => { if (!nbType || parNb[k] > parNb[nbType]) nbType = +k; });
+    const memeNb = etiquettes.filter((e) => e.nb === nbType);
+    const largeurs = memeNb.map((e) => e.x1 - e.x0).sort((a, b) => a - b);
+    const largeurMed = largeurs[largeurs.length >> 1];
+    const etiquettesOk = memeNb.filter((e) => e.x1 - e.x0 >= 0.55 * largeurMed && e.x1 - e.x0 <= 1.5 * largeurMed);
+    etiquettes.length = 0;
+    etiquettesOk.forEach((e) => etiquettes.push(e));
+    if (etiquettes.length < 6) return null;
+
+    // Inclinaison de la photo : pente médiane entre une étiquette et sa voisine de droite
+    const angles = [];
+    etiquettes.forEach((a) => {
+      let best = null;
+      etiquettes.forEach((b) => {
+        const dx = b.cx - a.cx, dy = b.cy - a.cy;
+        if (dx >= 2 * ref && dx <= 14 * ref && Math.abs(dy) < 0.25 * dx && (!best || dx < best.dx)) best = { dx: dx, dy: dy };
+      });
+      if (best) angles.push(Math.atan2(best.dy, best.dx));
+    });
+    angles.sort((a, b) => a - b);
+    const theta = angles.length ? angles[angles.length >> 1] : 0;
+    const co = Math.cos(theta), si = Math.sin(theta);
+    etiquettes.forEach((e) => { e.xr = e.cx * co + e.cy * si; e.yr = -e.cx * si + e.cy * co; });
+
+    // Lignes de haut en bas, puis colonnes
+    etiquettes.sort((a, b) => a.yr - b.yr);
+    let lignes = [], courante = [etiquettes[0]];
+    for (let i = 1; i < etiquettes.length; i++) {
+      if (etiquettes[i].yr - etiquettes[i - 1].yr > 2.2 * ref) { lignes.push(courante); courante = []; }
+      courante.push(etiquettes[i]);
+    }
+    lignes.push(courante);
+    lignes = lignes.filter((l) => l.length >= 3);
+    if (!lignes.length) return null;
+    const effectifs = {};
+    lignes.forEach((l) => { effectifs[l.length] = (effectifs[l.length] || 0) + 1; });
+    let L = 0;
+    Object.keys(effectifs).forEach((k) => {
+      if (!L || effectifs[k] > effectifs[L] || (effectifs[k] === effectifs[L] && +k > L)) L = +k;
+    });
+    const pleines = lignes.filter((l) => l.length === L);
+    const centres = [];
+    for (let c = 0; c < L; c++) {
+      const xs = pleines.map((l) => l.slice().sort((a, b) => a.xr - b.xr)[c].xr).sort((a, b) => a - b);
+      centres.push(xs[xs.length >> 1]);
+    }
+    const pas = L > 1 ? (centres[L - 1] - centres[0]) / (L - 1) : 4 * ref;
+    // Chaque étiquette va dans sa colonne ; une ligne qui en garde trop peu n'est pas une ligne du nuancier
+    // (titres, texte de la carte…) et ne compte pas dans la numérotation.
+    const minLigne = Math.max(3, Math.ceil(0.4 * L));
+    const retenues = [];
+    lignes.forEach((l) => {
+      const prises = {};
+      l.forEach((e) => {
+        let c = 0;
+        for (let k = 1; k < L; k++) if (Math.abs(e.xr - centres[k]) < Math.abs(e.xr - centres[c])) c = k;
+        const dist = Math.abs(e.xr - centres[c]);
+        if (dist > 0.6 * pas) return;
+        if (!prises[c] || dist < prises[c].dist) prises[c] = { e: e, dist: dist };
+      });
+      if (Object.keys(prises).length >= minLigne) retenues.push(prises);
+    });
+    if (!retenues.length) return null;
+    const grille = [];
+    retenues.forEach((prises, r) => {
+      Object.keys(prises).forEach((c) => grille.push({ e: prises[c].e, dec: r * L + (+c) }));
+    });
+
+    // Couleur de chaque pastille : au-dessus de son numéro ; le papier est mesuré autour du numéro
+    const decal = 2.3 * ref, demiL = 1.6 * ref, demiH = 0.8 * ref;
+    const mediane2 = (v) => { v.sort((a, b) => a - b); return v[v.length >> 1]; };
+    const elements = [];
+    let colores = 0;
+    grille.sort((a, b) => a.dec - b.dec).forEach((g) => {
+      const e = g.e;
+      const rx = [], gx = [], bx = [];
+      const mx = e.cx + decal * si, my = e.cy - decal * co;
+      for (let v = -demiH; v <= demiH; v += 1) {
+        for (let u = -demiL; u <= demiL; u += 1) {
+          const x = Math.round(mx + u * co - v * si), y = Math.round(my + u * si + v * co);
+          if (x < 0 || y < 0 || x >= w || y >= h) continue;
+          const p = (y * w + x) * 4;
+          rx.push(d[p]); gx.push(d[p + 1]); bx.push(d[p + 2]);
+        }
+      }
+      if (rx.length < 20) return;
+      const lums = [], pix = [];
+      const ex = Math.round(0.5 * ref);
+      for (let y = Math.max(0, e.y0 - ex); y <= Math.min(h - 1, e.y1 + ex); y++) {
+        for (let x = Math.max(0, e.x0 - ex); x <= Math.min(w - 1, e.x1 + ex); x++) {
+          const p = y * w + x;
+          lums.push(lum[p]); pix.push(p);
+        }
+      }
+      const seuilP = mediane2(lums.slice());
+      const pr = [], pg = [], pb = [];
+      pix.forEach((p) => { if (lum[p] >= seuilP) { pr.push(d[p * 4]); pg.push(d[p * 4 + 1]); pb.push(d[p * 4 + 2]); } });
+      const papier = [mediane2(pr), mediane2(pg), mediane2(pb)];
+      const brut = [mediane2(rx), mediane2(gx), mediane2(bx)];
+      const eq = balanceBlancs(brut, papier);
+      const lb = rgbVersLab(brut[0], brut[1], brut[2]), lp = rgbVersLab(papier[0], papier[1], papier[2]);
+      if (Math.hypot(lb[0] - lp[0], lb[1] - lp[1], lb[2] - lp[2]) > 6) colores++;
+      elements.push({ c: rgbVersHex(eq[0], eq[1], eq[2]), cx: mx, cy: my, dec: g.dec });
+    });
+    if (elements.length < 6 || colores < 0.6 * elements.length) return null;
+    const presents = new Set(elements.map((x) => x.dec));
+    const manquants = [];
+    const dernier = elements[elements.length - 1].dec;
+    for (let k = elements[0].dec; k <= dernier; k++) if (!presents.has(k)) manquants.push(k);
+    return { elements: elements, colonnes: L, lignes: retenues.length, manquants: manquants };
+  }
+
+  const API = { hexVersRgb, rgbVersHex, rgbVersLab, hexVersLab, deltaE2000, balanceBlancs, estimerPapier, analyserImage, analyserNuancier, echantillon };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else racine.Couleurs = API;
 })(typeof window !== 'undefined' ? window : this);

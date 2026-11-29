@@ -3,7 +3,7 @@
 Retrouve la couleur du feutre la plus proche pour les cahiers de coloriage numérotés.
 
 ## Où en est l'appli
-- **Mes feutres** : on photographie un nuancier (un petit carré colorié par feutre, le numéro écrit à côté) ; l'appli repère les carrés, corrige la couleur du papier, et l'on vérifie les numéros. Autant de photos que l'on veut, ou un feutre à la fois, ou à la main.
+- **Mes feutres** : on photographie le nuancier imprimé de la boîte (cartes Nicety 180 couleurs : l'appli repère les pastilles d'après les numéros imprimés) ou un nuancier fait à la main (un petit carré colorié par feutre, le numéro écrit à côté) ; l'appli repère les carrés, corrige la couleur du papier, et l'on vérifie les numéros. Autant de photos que l'on veut, ou un feutre à la fois, ou à la main.
 - **Nouveau coloriage** : un titre et la légende du coloriage (numéro et couleur), lue sur une photo ou saisie à la main.
 - Tout reste sur l'appareil (`localStorage`) ; les photos ne sont ni envoyées ni enregistrées.
 - À venir : la correspondance entre la légende d'un coloriage et les feutres de la boîte (voir `IDEES.md`).

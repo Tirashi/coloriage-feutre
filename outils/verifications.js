@@ -109,6 +109,46 @@ const ecart = (hex, rgb) => C.deltaE2000(C.hexVersLab(hex), C.rgbVersLab(rgb[0],
   }
 }
 
+{
+  // Nuancier imprimé : 3 lignes de 6 pastilles, numéro de 3 chiffres sous chacune, papier jaunâtre.
+  // Une étiquette (ligne 2, colonne 3) est volontairement absente.
+  const papier = [238, 232, 214];
+  const img = image(520, 380, papier);
+  const vraies = [];
+  for (let k = 0; k < 18; k++) vraies.push([60 + (k * 37) % 180, 40 + (k * 71) % 190, 50 + (k * 113) % 200]);
+  vraies[0] = [250, 250, 255];                                       // une pastille presque blanche
+  const vue = (c) => c.map((v, i) => Math.round(v * papier[i] / 255));
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 6; c++) {
+      const k = r * 6 + c, x = 50 + c * 80, y = 70 + r * 110;
+      rect(img, x - 20, y - 37, x + 20, y - 13, vue(vraies[k]));    // pastille (40 x 24)
+      if (k === 8) continue;                                         // étiquette manquante
+      for (let g = -1; g <= 1; g++) {                                // trois « chiffres » creux de 7 x 11
+        const gx = x + g * 10 - 3;
+        rect(img, gx, y - 5, gx + 7, y + 6, [30, 30, 30]);
+        rect(img, gx + 2, y - 3, gx + 5, y + 4, papier);
+      }
+    }
+  }
+  const r = C.analyserNuancier(img);
+  verifier('nuancier imprimé reconnu', !!r);
+  if (r) {
+    verifier('17 pastilles (une étiquette manque)', r.elements.length === 17, r.elements.length + '');
+    verifier('grille 3 lignes de 6', r.colonnes === 6 && r.lignes === 3, r.lignes + ' x ' + r.colonnes);
+    verifier('numéro manquant signalé', r.manquants.join() === '8', r.manquants.join());
+    const pris = r.elements.filter((e) => e.dec !== 8);
+    verifier('rang dans la grille', r.elements.every((e) => e.dec >= 0 && e.dec < 18) && r.elements[r.elements.length - 1].dec === 17);
+    const mauvais = r.elements.filter((e) => ecart(e.c, vraies[e.dec]) > 4);
+    verifier('couleurs corrigées', mauvais.length === 0, mauvais.map((e) => e.dec + ':' + e.c).join(' '));
+    verifier('pastille pâle lue', r.elements[0].dec === 0 && ecart(r.elements[0].c, vraies[0]) < 4, r.elements[0].c);
+    verifier('sans doublon', pris.length === new Set(r.elements.map((e) => e.dec)).size);
+  }
+  verifier('page blanche : pas de nuancier', C.analyserNuancier(image(200, 150, [245, 245, 245])) === null);
+  const carres = image(220, 170, [235, 228, 205]);
+  rect(carres, 20, 15, 50, 45, [200, 30, 40]);
+  verifier('un seul carré : pas de nuancier', C.analyserNuancier(carres) === null);
+}
+
 if (echecs) {
   console.log('\n' + echecs + ' vérification(s) en échec sur ' + total + '.');
   process.exit(1);

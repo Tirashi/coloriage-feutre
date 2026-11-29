@@ -5,6 +5,8 @@
 - ✅ Première version programmée (29/11) : trois écrans de la maquette, plus la liste « Mes coloriages » (non maquettée, simple liste).
 
 ## À faire ensuite
+- **Lire les chiffres** (OCR) du nuancier au lieu de déduire les numéros de la grille : utile si la photo ne montre qu'un morceau de la carte (aujourd'hui : régler le « Premier numéro »). Piste : reconnaissance de chiffres sur les gabarits de la photo elle-même ; bibliothèque OCR en CDN à éviter si possible (poids, hors ligne).
+- Mieux repérer les étiquettes quand la photo est petite ou les chiffres pâles (une étiquette sur 180 manquait à 2400 px).
 - **Correspondance** : pour chaque numéro de la légende, le feutre le plus proche (Delta E 2000) avec son écart, et une alerte quand aucun feutre n'est assez proche. Écran nouveau : **maquette d'abord**.
 - Proposer deux feutres superposés quand rien n'est assez proche.
 - Exporter / importer la boîte de feutres en fichier JSON (sauvegarde, changement de téléphone).
