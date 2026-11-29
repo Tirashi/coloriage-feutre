@@ -8,17 +8,37 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <main id="appli">
 
-  <!-- Mes feutres -->
+  <!-- Mes boîtes -->
   <section id="ecran-feutres" class="ecran" hidden>
     <header class="entete">
-      <h1>Mes feutres</h1>
-      <p id="feutres-compte"></p>
+      <h1>Mes boîtes</h1>
+      <p id="boites-compte"></p>
     </header>
+    <div class="actions">
+      <button type="button" id="btn-nouvelle-boite" class="bouton principal">＋ Nouvelle boîte</button>
+      <form id="form-boite" class="form-main" hidden>
+        <label>Nom <input id="boite-nom" type="text" maxlength="40" autocomplete="off" placeholder="Boîte 2" required></label>
+        <button type="submit" class="bouton principal compact">Créer</button>
+      </form>
+    </div>
+    <div id="liste-boites" class="cartes"></div>
+    <p class="note">Touche une boîte pour voir ses feutres et en ajouter par photo.</p>
+  </section>
+
+  <!-- Une boîte -->
+  <section id="ecran-boite" class="ecran" hidden>
+    <header class="barre">
+      <a href="#feutres" class="retour" aria-label="Retour aux boîtes">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </a>
+      <h1 id="boite-titre">Ma boîte</h1>
+    </header>
+    <p id="feutres-compte" class="info"></p>
     <div class="actions">
       <button type="button" id="btn-photo-feutres" class="bouton principal">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
@@ -37,6 +57,10 @@
     </div>
     <div id="liste-feutres" class="liste"></div>
     <p class="note">Pour la photo : colorie un petit carré (environ 1 cm) avec chaque feutre, écris son numéro à côté, sur du papier blanc, à plat, en pleine lumière. Couleurs estimées d'après photo : l'essai sur le papier fait foi.</p>
+    <div class="deux gestion">
+      <button type="button" id="btn-renommer" class="bouton compact">Renommer la boîte</button>
+      <button type="button" id="btn-suppr-boite" class="bouton compact">Supprimer la boîte</button>
+    </div>
   </section>
 
   <!-- Photo : vérifier les couleurs repérées -->
@@ -111,6 +135,7 @@
       </button>
       <h1>Quel feutre prendre ?</h1>
     </header>
+    <div id="corr-boites" class="inters"></div>
     <p id="corr-sous" class="info"></p>
     <div id="corr-liste" class="cartes"></div>
     <p class="note">Les couleurs viennent de photos : ce sont des estimations. Essaie le feutre sur le papier avant de colorier.</p>
@@ -119,12 +144,12 @@
 </main>
 
 <nav id="nav" aria-label="Sections">
-  <a href="#feutres" id="nav-feutres">Mes feutres</a>
+  <a href="#feutres" id="nav-feutres">Mes boîtes</a>
   <a href="#coloriages" id="nav-coloriages">Mes coloriages</a>
 </nav>
 
 <input type="file" id="fichier" accept="image/*" hidden>
-<script src="js/couleurs.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
+<script src="js/couleurs.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
 </body>
 </html>

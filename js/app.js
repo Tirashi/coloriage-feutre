@@ -3,7 +3,7 @@
   'use strict';
   const C = window.Couleurs;
   const $ = (s) => document.querySelector(s);
-  const CLE_F = 'coloriage-feutres', CLE_P = 'coloriage-projets';
+  const CLE_F = 'coloriage-feutres', CLE_P = 'coloriage-projets', CLE_B = 'coloriage-boites';
 
   const hexOk = (h) => typeof h === 'string' && /^#[0-9a-f]{6}$/i.test(h);
   const numOk = (n) => typeof n === 'string' && /^[0-9A-Za-z]{1,6}$/.test(n);
@@ -31,16 +31,36 @@
   }
 
   const etat = {
-    feutres: lire(CLE_F).filter((f) => f && numOk(f.n) && hexOk(f.c)),
+    boites: [],      // [{ id, nom, feutres: [{ n, c, src }] }] : les feutres de chaque boîte
+    courante: null,  // id de la boîte ouverte (ou en cours d'ajout par photo)
     projets: lire(CLE_P).filter((p) => p && typeof p.titre === 'string' && Array.isArray(p.legende)),
     brouillon: { titre: '', legende: [] },
     rev: null,       // photo en cours de lecture : { cible, mode, lignes, canvas, data, papier }
     attente: null    // photo demandée : { cible, mode }
   };
-  etat.feutres.forEach((f) => { f.n = norm(f.n); });
-  etat.feutres.sort(comparer);
-  const sauverFeutres = () => ecrire(CLE_F, etat.feutres);
+  // Compatibilité : les anciens feutres (sans boîte) vont dans la première boîte, « Ma boîte » au départ.
+  (function charger() {
+    const lues = lire(CLE_B).filter((b) => b && typeof b.id === 'string' && typeof b.nom === 'string');
+    etat.boites = lues.map((b) => ({ id: b.id, nom: b.nom, feutres: [] }));
+    if (!etat.boites.length) etat.boites.push({ id: 'b1', nom: 'Ma boîte', feutres: [] });
+    lire(CLE_F).filter((f) => f && numOk(f.n) && hexOk(f.c)).forEach((f) => {
+      const b = etat.boites.find((x) => x.id === f.b) || etat.boites[0];
+      b.feutres.push({ n: norm(f.n), c: f.c, src: f.src });
+    });
+    etat.boites.forEach((b) => b.feutres.sort(comparer));
+  })();
+  // etat.feutres = les feutres de la boîte courante (les écrans « boîte » et « photo » n'en voient qu'une)
+  Object.defineProperty(etat, 'feutres', {
+    get: () => (etat.boites.find((b) => b.id === etat.courante) || etat.boites[0]).feutres,
+    set: (v) => { (etat.boites.find((b) => b.id === etat.courante) || etat.boites[0]).feutres = v; }
+  });
+  const sauverFeutres = () => {
+    ecrire(CLE_B, etat.boites.map((b) => ({ id: b.id, nom: b.nom })));
+    ecrire(CLE_F, [].concat.apply([], etat.boites.map((b) => b.feutres.map((f) => ({ n: f.n, c: f.c, src: f.src, b: b.id })))));
+  };
   const sauverProjets = () => ecrire(CLE_P, etat.projets);
+  const boiteCourante = () => etat.boites.find((b) => b.id === etat.courante);
+  const nbFeutres = () => etat.boites.reduce((t, b) => t + b.feutres.length, 0);
 
   // ----- Listes modifiables (numéro, couleur, retrait) -----
   function lier(conteneur, getTab, o) {
@@ -76,9 +96,40 @@
       '</div>').join('');
   }
 
-  // ----- Mes feutres -----
+  // ----- Mes boîtes -----
+  function rendreBoites() {
+    $('#boites-compte').textContent = pluriel(etat.boites.length, 'boîte', 'boîtes') + ' · ' + pluriel(nbFeutres(), 'feutre', 'feutres');
+    $('#liste-boites').innerHTML = etat.boites.map((b) =>
+      '<button type="button" class="boite" data-boite="' + esc(b.id) + '"><div class="texte"><div class="nom">' + esc(b.nom) + '</div>' +
+      '<div class="petit">' + pluriel(b.feutres.length, 'feutre', 'feutres') + '</div>' +
+      '<div class="bande">' + b.feutres.slice(0, 18).map((f) => '<i style="background:' + f.c + '"></i>').join('') + '</div></div>' +
+      '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>').join('');
+  }
+  $('#liste-boites').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-boite]');
+    if (b) location.hash = '#boite/' + b.dataset.boite;
+  });
+  $('#btn-nouvelle-boite').addEventListener('click', () => {
+    const f = $('#form-boite');
+    f.hidden = !f.hidden;
+    if (!f.hidden) { $('#boite-nom').value = ''; $('#boite-nom').focus(); }
+  });
+  $('#form-boite').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nom = $('#boite-nom').value.trim();
+    if (!nom) return;
+    const b = { id: 'b' + Date.now().toString(36), nom: nom.slice(0, 40), feutres: [] };
+    etat.boites.push(b);
+    sauverFeutres();
+    $('#form-boite').hidden = true;
+    location.hash = '#boite/' + b.id;
+  });
+
+  // ----- Une boîte -----
   function rendreFeutres() {
-    $('#feutres-compte').textContent = 'Nicety · ' + pluriel(etat.feutres.length, 'feutre enregistré', 'feutres enregistrés');
+    const b = boiteCourante();
+    $('#boite-titre').textContent = b.nom;
+    $('#feutres-compte').textContent = pluriel(etat.feutres.length, 'feutre enregistré', 'feutres enregistrés');
     $('#liste-feutres').innerHTML = etat.feutres.length ? etat.feutres.map((f, i) =>
       '<div class="ligne">' +
       '<input type="color" class="pastille" value="' + f.c + '" data-i="' + i + '" data-k="c" aria-label="Couleur du feutre ' + esc(f.n) + '">' +
@@ -90,6 +141,23 @@
   lier($('#liste-feutres'), () => etat.feutres, {
     rendre: rendreFeutres, apres: sauverFeutres,
     avant: (f) => confirm('Supprimer le feutre N° ' + f.n + ' ?')
+  });
+
+  $('#btn-renommer').addEventListener('click', () => {
+    const b = boiteCourante(), nom = prompt('Nom de la boîte', b.nom);
+    if (nom === null || !nom.trim()) return;
+    b.nom = nom.trim().slice(0, 40);
+    sauverFeutres();
+    rendreFeutres();
+  });
+  $('#btn-suppr-boite').addEventListener('click', () => {
+    const b = boiteCourante();
+    if (etat.boites.length < 2) return message('Il faut garder au moins une boîte.');
+    if (!confirm('Supprimer la boîte « ' + b.nom + ' » et ses ' + pluriel(b.feutres.length, 'feutre', 'feutres') + ' ?')) return;
+    etat.boites = etat.boites.filter((x) => x !== b);
+    etat.courante = null;
+    sauverFeutres();
+    location.hash = '#feutres';
   });
 
   function message(texte) {
@@ -269,7 +337,7 @@
       sauverFeutres();
       etat.rev = null;
       message(pluriel(n, 'feutre ajouté', 'feutres ajoutés') + '.');
-      location.hash = '#feutres';
+      location.hash = '#boite/' + etat.courante;
     } else {
       const b = etat.brouillon;
       b.legende = b.legende.filter((l) => !vus.has(l.n)).concat(rev.lignes.map((l) => ({ n: l.n, c: l.c.toLowerCase() })));
@@ -287,7 +355,7 @@
     if (rev && rev.lignes.length && !confirm('Abandonner ces ' + rev.lignes.length + ' couleurs ?')) return;
     const cible = rev ? rev.cible : 'feutres';
     etat.rev = null;
-    location.hash = cible === 'feutres' ? '#feutres' : '#nouveau';
+    location.hash = cible === 'feutres' ? '#boite/' + etat.courante : '#nouveau';
   });
   $('#btn-photo-feutres').addEventListener('click', () => demanderPhoto('feutres', 'traits'));
   $('#btn-un-feutre').addEventListener('click', () => demanderPhoto('feutres', 'un'));
@@ -366,31 +434,52 @@
     const p = etat.projets.find((x) => x.id === id);
     const liste = $('#corr-liste');
     if (!p) { location.hash = '#coloriages'; return; }
+    etat.corrId = id;
+    const sans = Array.isArray(p.sans) ? p.sans : [];
     const legende = p.legende.filter((l) => numOk(l.n) && hexOk(l.c));
-    $('#corr-sous').textContent = p.titre + ' · ' + pluriel(legende.length, 'couleur', 'couleurs') + ', ' + pluriel(etat.feutres.length, 'feutre comparé', 'feutres comparés');
-    if (!etat.feutres.length) {
-      liste.innerHTML = '<p class="vide">Aucun feutre enregistré : ajoute d\'abord ta boîte dans « Mes feutres ».</p>';
+    const pioche = [];
+    etat.boites.forEach((b) => { if (sans.indexOf(b.id) < 0) b.feutres.forEach((f) => pioche.push({ n: f.n, c: f.c, boite: b.nom })); });
+    $('#corr-boites').innerHTML = '<div class="gras">Boîtes utilisées pour ce coloriage</div>' + etat.boites.map((b) => {
+      const on = sans.indexOf(b.id) < 0;
+      return '<div class="inter"><div class="texte"><div class="nom">' + esc(b.nom) + '</div><div class="petit">' + pluriel(b.feutres.length, 'feutre', 'feutres') + '</div></div>' +
+        '<button type="button" class="bascule" role="switch" aria-checked="' + on + '" data-bascule="' + esc(b.id) + '" aria-label="Utiliser la boîte ' + esc(b.nom) + '"><i></i></button></div>';
+    }).join('');
+    $('#corr-sous').textContent = p.titre + ' · ' + pluriel(legende.length, 'couleur', 'couleurs') + ', ' + pluriel(pioche.length, 'feutre comparé', 'feutres comparés');
+    if (!pioche.length) {
+      liste.innerHTML = '<p class="vide">' + (nbFeutres() ? 'Aucune boîte utilisée : active-en au moins une.' : 'Aucun feutre enregistré : ajoute d\'abord ta boîte dans « Mes feutres ».') + '</p>';
       return;
     }
-    liste.innerHTML = C.correspondance(legende, etat.feutres).map((r) => {
+    const plusieurs = etat.boites.length > 1;
+    liste.innerHTML = C.correspondance(legende, pioche).map((r) => {
       const niveau = r.ecart <= C.SEUIL_PROCHE ? '' : r.ecart <= C.SEUIL_ALERTE ? ' moyen' : ' alerte';
       const texte = niveau === '' ? 'Très proche' : niveau === ' moyen' ? 'Un peu différent' : 'Aucun assez proche';
       return '<div class="carte' + (niveau === ' alerte' ? ' alerte' : '') + '">' +
         '<div class="case">Case<b>' + esc(r.n) + '</b></div>' +
         '<div class="duo"><i style="background:' + r.c + '"></i><i style="background:' + r.feutre.c + '"></i></div>' +
         '<div class="feutre">Feutre<b>' + esc(r.feutre.n) + '</b><span class="etat' + niveau + '">' + texte + '</span>' +
-        '<span>écart ' + r.ecart.toFixed(1).replace('.', ',') + '</span></div></div>';
+        '<span>écart ' + r.ecart.toFixed(1).replace('.', ',') + '</span>' + (plusieurs ? '<span class="dans">' + esc(r.feutre.boite) + '</span>' : '') + '</div></div>';
     }).join('');
   }
+  $('#corr-boites').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-bascule]');
+    const p = b && etat.projets.find((x) => x.id === etat.corrId);
+    if (!p) return;
+    const sans = Array.isArray(p.sans) ? p.sans.slice() : [], i = sans.indexOf(b.dataset.bascule);
+    if (i >= 0) sans.splice(i, 1); else sans.push(b.dataset.bascule);
+    p.sans = sans;
+    sauverProjets();
+    rendreCorrespondance(p.id);
+  });
   $('#corr-retour').addEventListener('click', () => { location.hash = '#coloriages'; });
 
   // ----- Écrans -----
   function afficher(nom) {
     document.querySelectorAll('.ecran').forEach((s) => { s.hidden = s.id !== 'ecran-' + nom; });
-    $('#nav').hidden = nom !== 'feutres' && nom !== 'coloriages';
-    $('#nav-feutres').setAttribute('aria-current', nom === 'feutres' ? 'page' : 'false');
+    $('#nav').hidden = nom !== 'feutres' && nom !== 'coloriages' && nom !== 'boite';
+    $('#nav-feutres').setAttribute('aria-current', nom === 'feutres' || nom === 'boite' ? 'page' : 'false');
     $('#nav-coloriages').setAttribute('aria-current', nom === 'coloriages' ? 'page' : 'false');
-    if (nom === 'feutres') rendreFeutres();
+    if (nom === 'feutres') rendreBoites();
+    else if (nom === 'boite') rendreFeutres();
     else if (nom === 'coloriages') rendreColoriages();
     else if (nom === 'nouveau') rendreNouveau();
     else if (nom === 'photo') rendrePhoto();
@@ -399,7 +488,11 @@
   }
   function route() {
     let nom = (location.hash.slice(1) || 'feutres').split('/')[0];
-    if (['feutres', 'coloriages', 'nouveau', 'photo', 'correspondance'].indexOf(nom) < 0) nom = 'feutres';
+    if (['feutres', 'boite', 'coloriages', 'nouveau', 'photo', 'correspondance'].indexOf(nom) < 0) nom = 'feutres';
+    if (nom === 'boite') {
+      const id = location.hash.split('/')[1];
+      if (etat.boites.some((b) => b.id === id)) etat.courante = id; else { nom = 'feutres'; history.replaceState(null, '', '#feutres'); }
+    }
     if (nom === 'photo' && !etat.rev) { nom = 'feutres'; history.replaceState(null, '', '#feutres'); }
     afficher(nom);
   }

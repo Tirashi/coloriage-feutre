@@ -12,3 +12,5 @@
 - Exporter / importer la boîte de feutres en fichier JSON (sauvegarde, changement de téléphone).
 - Installer l'appli sur le téléphone (PWA, hors ligne).
 - Photo de la légende : essayer avec de vraies pages et régler les seuils de `analyserImage` (pastilles pâles, pastille blanche).
+
+- ✅ **Plusieurs boîtes de feutres** (29/11) : maquette 3, direction B ; voir `CLAUDE.md`. Reste : déplacer un feutre d une boîte à l autre.

@@ -6,6 +6,7 @@ Retrouve la couleur du feutre la plus proche pour les cahiers de coloriage numé
 - **Mes feutres** : on photographie le nuancier imprimé de la boîte (cartes Nicety 180 couleurs : l'appli repère les pastilles d'après les numéros imprimés) ou un nuancier fait à la main (un petit carré colorié par feutre, le numéro écrit à côté) ; l'appli repère les carrés, corrige la couleur du papier, et l'on vérifie les numéros. Autant de photos que l'on veut, ou un feutre à la fois, ou à la main.
 - **Nouveau coloriage** : un titre et la légende du coloriage (numéro et couleur), lue sur une photo ou saisie à la main.
 - Tout reste sur l'appareil (`localStorage`) ; les photos ne sont ni envoyées ni enregistrées.
+- **Plusieurs boîtes de feutres** : « Mes boîtes » liste tes boîtes ; chaque boîte a ses feutres (photo, saisie à la main). Les feutres déjà ajoutés sont dans « Ma boîte » (renommable). Pour chaque coloriage, tu choisis les boîtes où piocher.
 - **Quel feutre prendre ?** : dans « Mes coloriages », le bouton « Quel feutre ? » donne, pour chaque numéro de la légende, le feutre de ta boîte le plus proche, avec son écart (très proche, un peu différent, aucun assez proche). Les couleurs d'une photo sont des estimations : essaie le feutre sur le papier.
 
 Les couleurs lues sur une photo sont des **estimations** : l'essai sur le papier fait foi.
