@@ -163,7 +163,7 @@
       const rev = etat.rev;
       rev.lignes.forEach((l) => { delete l.x; delete l.y; delete l.dec; });
       rev.mode = att.mode; rev.canvas = cv; rev.data = data;
-      rev.papier = C.estimerPapier(data);
+      rev.papier = C.fondLocal(data);
       rev.trouves = 0; rev.grille = null; rev.depart = 1;
       if (att.mode === 'traits') rev.grille = C.analyserNuancier(data);
       if (rev.grille) {

@@ -132,67 +132,247 @@
     return sortie;
   }
 
+  // Fond de la photo, mesuré par blocs : la lumière change d'un coin à l'autre de la page
+  // (ombre, reflet), donc la couleur du papier aussi. Chaque bloc prend la couleur la plus
+  // claire et la plus neutre de son voisinage (3 x 3 blocs), ce qui ignore les taches de couleur.
+  function fondLocal(img) {
+    const w = img.width, h = img.height, d = img.data;
+    const B = Math.max(16, Math.round(Math.min(w, h) / 28));
+    const nx = Math.ceil(w / B), ny = Math.ceil(h / B);
+    const brut = new Float32Array(nx * ny * 3), score = new Float32Array(nx * ny);
+    const hr = new Uint32Array(256), hg = new Uint32Array(256), hb = new Uint32Array(256);
+    const pas = B >= 32 ? 2 : 1;
+    for (let by = 0; by < ny; by++) {
+      for (let bx = 0; bx < nx; bx++) {
+        hr.fill(0); hg.fill(0); hb.fill(0);
+        let total = 0;
+        for (let y = by * B; y < Math.min(h, by * B + B); y += pas) {
+          for (let x = bx * B; x < Math.min(w, bx * B + B); x += pas) {
+            const p = (y * w + x) * 4;
+            hr[d[p]]++; hg[d[p + 1]]++; hb[d[p + 2]]++; total++;
+          }
+        }
+        const q = (hh) => {
+          let c = 0;
+          for (let v = 0; v < 256; v++) { c += hh[v]; if (c >= total * 0.75) return v; }
+          return 255;
+        };
+        const r = q(hr), g = q(hg), b = q(hb), i = by * nx + bx;
+        brut[i * 3] = r; brut[i * 3 + 1] = g; brut[i * 3 + 2] = b;
+        score[i] = (299 * r + 587 * g + 114 * b) / 1000 - (Math.max(r, g, b) - Math.min(r, g, b));
+      }
+    }
+    const couleur = new Float32Array(nx * ny * 3), lab = new Float32Array(nx * ny * 3);
+    for (let by = 0; by < ny; by++) {
+      for (let bx = 0; bx < nx; bx++) {
+        let meilleur = -1e9, bi = by * nx + bx;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const x = bx + dx, y = by + dy;
+            if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
+            if (score[y * nx + x] > meilleur) { meilleur = score[y * nx + x]; bi = y * nx + x; }
+          }
+        }
+        const i = by * nx + bx;
+        couleur[i * 3] = brut[bi * 3]; couleur[i * 3 + 1] = brut[bi * 3 + 1]; couleur[i * 3 + 2] = brut[bi * 3 + 2];
+        const L = rgbVersLab(couleur[i * 3], couleur[i * 3 + 1], couleur[i * 3 + 2]);
+        lab[i * 3] = L[0]; lab[i * 3 + 1] = L[1]; lab[i * 3 + 2] = L[2];
+      }
+    }
+    function interp(tab, x, y, sortie) {
+      const fx = Math.max(0, Math.min(nx - 1, x / B - 0.5)), fy = Math.max(0, Math.min(ny - 1, y / B - 0.5));
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = Math.min(nx - 1, x0 + 1), y1 = Math.min(ny - 1, y0 + 1);
+      const tx = fx - x0, ty = fy - y0;
+      for (let k = 0; k < 3; k++) {
+        const haut = tab[(y0 * nx + x0) * 3 + k] * (1 - tx) + tab[(y0 * nx + x1) * 3 + k] * tx;
+        const bas = tab[(y1 * nx + x0) * 3 + k] * (1 - tx) + tab[(y1 * nx + x1) * 3 + k] * tx;
+        sortie[k] = haut * (1 - ty) + bas * ty;
+      }
+    }
+    return {
+      rgbEn: (x, y) => { const o = [0, 0, 0]; interp(couleur, x, y, o); return o; },
+      labEn: (x, y, sortie) => interp(lab, x, y, sortie),
+      moyen: () => {
+        const med = (k) => {
+          const v = [];
+          for (let i = 0; i < nx * ny; i++) v.push(couleur[i * 3 + k]);
+          v.sort((a, b) => a - b);
+          return Math.round(v[v.length >> 1]);
+        };
+        return [med(0), med(1), med(2)];
+      }
+    };
+  }
+
+  // Légende en colonne ou en ligne : les carrés se touchent parfois (ombre, bord de page) et certains
+  // ne sont alors pas repérés. Quand au moins 4 carrés sont alignés à intervalle régulier, on prolonge
+  // la file aux deux bouts tant que la place voulue contient un aplat de couleur différent du fond.
+  function prolonger(img, fond, elements) {
+    if (elements.length < 4) return;
+    const w = img.width, h = img.height, d = img.data;
+    const cote = Math.sqrt(elements.map((e) => e.aire).sort((a, b) => a - b)[elements.length >> 1]) + 2;
+    const vertical = (() => {
+      const xs = elements.map((e) => e.cx), ys = elements.map((e) => e.cy);
+      const etendue = (v) => Math.max(...v) - Math.min(...v);
+      return etendue(ys) >= etendue(xs);
+    })();
+    const ax = vertical ? 'cy' : 'cx', bx = vertical ? 'cx' : 'cy';
+    const file = elements.slice().sort((a, b) => a[ax] - b[ax]);
+    // On ne garde que ceux alignés sur la médiane de l'autre coordonnée
+    const med = file.map((e) => e[bx]).sort((a, b) => a - b)[file.length >> 1];
+    const ligne = file.filter((e) => Math.abs(e[bx] - med) < 0.5 * cote);
+    if (ligne.length < 4) return;
+    const pas = [];
+    for (let i = 1; i < ligne.length; i++) pas.push(ligne[i][ax] - ligne[i - 1][ax]);
+    const pasMed = pas.slice().sort((a, b) => a - b)[pas.length >> 1];
+    if (pasMed < 0.9 * cote) return;                      // pas une file de carrés espacés
+    const lab = [0, 0, 0];
+    const echant = (x, y, minDE) => {
+      const r = Math.max(2, Math.round(0.3 * cote));
+      const x0 = Math.round(x), y0 = Math.round(y);
+      if (x0 - r < 0 || y0 - r < 0 || x0 + r >= w || y0 + r >= h) return null;
+      const hr = new Uint32Array(256), hg = new Uint32Array(256), hb = new Uint32Array(256), hl = new Uint32Array(256);
+      let total = 0;
+      for (let j = y0 - r; j <= y0 + r; j++) for (let i = x0 - r; i <= x0 + r; i++) {
+        const p = (j * w + i) * 4;
+        hr[d[p]]++; hg[d[p + 1]]++; hb[d[p + 2]]++; hl[Math.round((299 * d[p] + 587 * d[p + 1] + 114 * d[p + 2]) / 1000)]++; total++;
+      }
+      const quart = (hh, q) => { let c = 0; for (let v = 0; v < 256; v++) { c += hh[v]; if (c >= total * q) return v; } return 255; };
+      if (quart(hl, 0.75) - quart(hl, 0.25) > 45) return null;       // pas un aplat
+      const rgb = [mediane(hr, total), mediane(hg, total), mediane(hb, total)];
+      fond.labEn(x, y, lab);
+      const l = rgbVersLab(rgb[0], rgb[1], rgb[2]);
+      if (Math.hypot(l[0] - lab[0], l[1] - lab[1], l[2] - lab[2]) < minDE) return null;   // c'est du fond
+      return rgb;
+    };
+    const gauche = (x, y) => {                              // le bord de la page autour doit être du fond
+      const dx = vertical ? 0.95 * cote : 0, dy = vertical ? 0 : 0.95 * cote;
+      let bon = 0;
+      for (const sg of [-1, 1]) {
+        const xx = Math.round(x + sg * dx), yy = Math.round(y + sg * dy);
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const p = (yy * w + xx) * 4;
+        fond.labEn(xx, yy, lab);
+        const l = rgbVersLab(d[p], d[p + 1], d[p + 2]);
+        if (Math.hypot(l[0] - lab[0], l[1] - lab[1], l[2] - lab[2]) < 10) bon++;
+      }
+      return bon >= 1;
+    };
+    // Trous au milieu de la file : carrés pâles manqués entre deux carrés repérés
+    for (let i = 1; i < ligne.length; i++) {
+      const p0 = ligne[i - 1], p1 = ligne[i];
+      const manque = Math.round((p1[ax] - p0[ax]) / pasMed) - 1;
+      for (let k = 1; k <= manque; k++) {
+        const t = k / (manque + 1);
+        const pos = { [ax]: p0[ax] + t * (p1[ax] - p0[ax]), [bx]: p0[bx] + t * (p1[bx] - p0[bx]) };
+        const x = vertical ? pos[bx] : pos[ax], y = vertical ? pos[ax] : pos[bx];
+        const rgb = echant(x, y, 5);
+        if (!rgb) continue;
+        const eq = balanceBlancs(rgb, fond.rgbEn(x, y));
+        elements.push({ c: rgbVersHex(eq[0], eq[1], eq[2]), cx: x, cy: y, aire: Math.round(cote * cote), haut: Math.round(cote), ajoute: true });
+      }
+    }
+    for (const sens of [-1, 1]) {
+      let a = sens < 0 ? ligne[0] : ligne[ligne.length - 1];
+      let b = sens < 0 ? ligne[1] : ligne[ligne.length - 2];
+      let pasCourant = Math.abs(a[ax] - b[ax]);
+      for (let k = 0; k < 20; k++) {
+        const pos = { [ax]: a[ax] + sens * pasCourant, [bx]: a[bx] + (a[bx] - b[bx]) };
+        const x = vertical ? pos[bx] : pos[ax], y = vertical ? pos[ax] : pos[bx];
+        const rgb = echant(x, y, 14);
+        if (!rgb || !gauche(x, y)) break;
+        const eq = balanceBlancs(rgb, fond.rgbEn(x, y));
+        const nouveau = { c: rgbVersHex(eq[0], eq[1], eq[2]), cx: x, cy: y, aire: Math.round(cote * cote), haut: Math.round(cote), ajoute: true };
+        elements.push(nouveau);
+        pasCourant = Math.max(0.8 * pasCourant, Math.min(1.2 * pasCourant, pasCourant * (sens < 0 ? 0.97 : 1.03)));
+        b = a; a = nouveau;
+      }
+    }
+  }
+
   // Repère les taches de couleur sur du papier clair : carrés coloriés de chaque feutre
-  // (mode « traits ») ou pastilles d'une légende (mode « pastilles »).
-  // Les chiffres écrits à côté sont fins : l'érosion les efface.
+  // (mode « traits ») ou carrés / pastilles d'une légende (mode « pastilles »).
+  // Les chiffres écrits à côté sont fins : l'érosion les efface ; les chiffres imprimés dans une
+  // pastille ne gênent pas (couleur médiane). Les taches qui ne ressemblent pas aux autres (traits du
+  // dessin, ombres, bords de la page) sont écartées : forme pleine, taille proche de la plupart.
   // Renvoie { papier, elements: [{ c, cx, cy, aire }] } dans l'ordre de lecture.
   function analyserImage(img, options) {
     const o = options || {};
     const pastilles = o.mode === 'pastilles';
-    const reglage = pastilles ? { seuil: 10, erosion: 1, aireMin: 0.0001 } : { seuil: 18, erosion: 2, aireMin: 0.0004 };
+    const reglage = pastilles ? { seuil: 7, erosion: 1, aireMin: 0.0001 } : { seuil: 18, erosion: 2, aireMin: 0.0004 };
     const w = img.width, h = img.height, d = img.data, n = w * h;
-    const papier = o.papier || estimerPapier(img);
-    const labP = rgbVersLab(papier[0], papier[1], papier[2]);
+    const fond = o.fond || fondLocal(img);
+    const papier = fond.moyen();
 
     let masque = new Uint8Array(n);
-    for (let i = 0; i < n; i++) {
-      const p = i * 4;
-      const lab = rgbVersLab(d[p], d[p + 1], d[p + 2]);
-      if (Math.hypot(lab[0] - labP[0], lab[1] - labP[1], lab[2] - labP[2]) > reglage.seuil) masque[i] = 1;
+    const lb = [0, 0, 0];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const p = (y * w + x) * 4;
+        fond.labEn(x, y, lb);
+        const lab = rgbVersLab(d[p], d[p + 1], d[p + 2]);
+        if (Math.hypot(lab[0] - lb[0], lab[1] - lb[1], lab[2] - lb[2]) > reglage.seuil) masque[y * w + x] = 1;
+      }
     }
     for (let k = 0; k < reglage.erosion; k++) masque = eroder(masque, w, h);
 
     const vu = new Uint8Array(n), pile = new Int32Array(n);
     const aireMin = Math.max(12, Math.round(reglage.aireMin * n)), aireMax = 0.25 * n;
-    const elements = [];
+    let candidats = [];
     for (let s = 0; s < n; s++) {
       if (!masque[s] || vu[s]) continue;
       let haut = 0;
       pile[haut++] = s; vu[s] = 1;
       const idx = [];
-      let miny = h, maxy = 0, sx = 0, sy = 0;
+      let x0 = w, x1 = 0, y0 = h, y1 = 0, sx = 0, sy = 0;
       while (haut) {
         const i = pile[--haut];
         idx.push(i);
         const x = i % w, y = (i - x) / w;
         sx += x; sy += y;
-        if (y < miny) miny = y;
-        if (y > maxy) maxy = y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
         if (x > 0 && masque[i - 1] && !vu[i - 1]) { vu[i - 1] = 1; pile[haut++] = i - 1; }
         if (x < w - 1 && masque[i + 1] && !vu[i + 1]) { vu[i + 1] = 1; pile[haut++] = i + 1; }
         if (y > 0 && masque[i - w] && !vu[i - w]) { vu[i - w] = 1; pile[haut++] = i - w; }
         if (y < h - 1 && masque[i + w] && !vu[i + w]) { vu[i + w] = 1; pile[haut++] = i + w; }
       }
       if (idx.length < aireMin || idx.length > aireMax) continue;
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+      if (idx.length / (bw * bh) < 0.5 || bw / bh < 0.3 || bw / bh > 3.4) continue;   // pas un carré plein
+      candidats.push({ idx: idx, cx: sx / idx.length, cy: sy / idx.length, haut: bh });
+    }
+    // Taille : on garde les taches proches de la taille la plus courante
+    if (candidats.length >= 3) {
+      let ref = 0, meilleur = 0;
+      candidats.forEach((c) => {
+        const nb = candidats.filter((e) => e.idx.length >= 0.55 * c.idx.length && e.idx.length <= 1.8 * c.idx.length).length;
+        if (nb > meilleur || (nb === meilleur && c.idx.length > ref)) { meilleur = nb; ref = c.idx.length; }
+      });
+      if (meilleur >= 3) candidats = candidats.filter((c) => c.idx.length >= 0.5 * ref && c.idx.length <= 2 * ref);
+    }
+
+    const elements = candidats.map((c) => {
       const hr = new Uint32Array(256), hg = new Uint32Array(256), hb = new Uint32Array(256);
-      for (const i of idx) {
+      for (const i of c.idx) {
         const p = i * 4;
         hr[d[p]]++; hg[d[p + 1]]++; hb[d[p + 2]]++;
       }
-      const rgb = [mediane(hr, idx.length), mediane(hg, idx.length), mediane(hb, idx.length)];
-      const eq = balanceBlancs(rgb, papier);
-      elements.push({ c: rgbVersHex(eq[0], eq[1], eq[2]), cx: sx / idx.length, cy: sy / idx.length, aire: idx.length, haut: maxy - miny + 1 });
-    }
+      const rgb = [mediane(hr, c.idx.length), mediane(hg, c.idx.length), mediane(hb, c.idx.length)];
+      const eq = balanceBlancs(rgb, fond.rgbEn(c.cx, c.cy));
+      return { c: rgbVersHex(eq[0], eq[1], eq[2]), cx: c.cx, cy: c.cy, aire: c.idx.length, haut: c.haut };
+    });
+
+    if (pastilles) prolonger(img, fond, elements);
 
     // Ordre de lecture : lignes de haut en bas, de gauche à droite dans une ligne
     elements.sort((a, b) => a.cy - b.cy);
     const hauteurs = elements.map((e) => e.haut).sort((a, b) => a - b);
     const tol = hauteurs.length ? 0.6 * hauteurs[hauteurs.length >> 1] : 0;
     const ordre = [];
-    let ligne = [], ref = null;
+    let ligne = [], ref2 = null;
     const vider = () => { ligne.sort((a, b) => a.cx - b.cx); ordre.push(...ligne); ligne = []; };
     for (const e of elements) {
-      if (ref === null || e.cy - ref > tol) { vider(); ref = e.cy; }
+      if (ref2 === null || e.cy - ref2 > tol) { vider(); ref2 = e.cy; }
       ligne.push(e);
     }
     vider();
@@ -211,7 +391,8 @@
       }
     }
     if (!total) return '#ffffff';
-    const eq = balanceBlancs([mediane(hr, total), mediane(hg, total), mediane(hb, total)], papier);
+    const blanc = papier && papier.rgbEn ? papier.rgbEn(x, y) : papier;
+    const eq = balanceBlancs([mediane(hr, total), mediane(hg, total), mediane(hb, total)], blanc);
     return rgbVersHex(eq[0], eq[1], eq[2]);
   }
 
@@ -403,7 +584,7 @@
     return { elements: elements, colonnes: L, lignes: retenues.length, manquants: manquants };
   }
 
-  const API = { hexVersRgb, rgbVersHex, rgbVersLab, hexVersLab, deltaE2000, balanceBlancs, estimerPapier, analyserImage, analyserNuancier, echantillon };
+  const API = { hexVersRgb, rgbVersHex, rgbVersLab, hexVersLab, deltaE2000, balanceBlancs, estimerPapier, fondLocal, analyserImage, analyserNuancier, echantillon };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else racine.Couleurs = API;
 })(typeof window !== 'undefined' ? window : this);

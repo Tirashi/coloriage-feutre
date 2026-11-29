@@ -110,6 +110,26 @@ const ecart = (hex, rgb) => C.deltaE2000(C.hexVersLab(hex), C.rgbVersLab(rgb[0],
 }
 
 {
+  // Légende en colonne, page dans l'ombre (fond dégradé), un carré gris pâle au milieu et un carré
+  // collé au bord : les 7 carrés doivent être trouvés, dans l'ordre de haut en bas.
+  const img = image(120, 300, [190, 195, 205]);
+  for (let y = 0; y < 300; y++) for (let x = 0; x < 120; x++) {
+    const k = 1 - 0.25 * (1 - y / 300);
+    const p = (y * 120 + x) * 4;
+    img.data[p] *= k; img.data[p + 1] *= k; img.data[p + 2] *= k;
+  }
+  const vraies = [[40, 40, 40], [120, 120, 125], [175, 178, 185], [165, 172, 180], [100, 150, 220], [190, 70, 85], [220, 140, 10]];
+  vraies.forEach((c, k) => {
+    const y = 20 + k * 38;
+    rect(img, 50, y, 74, y + 24, c.map((v, j) => v * (1 - 0.25 * (1 - (y + 12) / 300))));
+    rect(img, 60, y + 6, 64, y + 18, [235, 235, 235]);
+  });
+  const r = C.analyserImage(img, { mode: 'pastilles' });
+  verifier('légende en colonne : 7 carrés', r.elements.length === 7, r.elements.length + ' trouvés');
+  if (r.elements.length === 7) verifier('légende en colonne : de haut en bas', r.elements.every((e, k) => k === 0 || e.cy > r.elements[k - 1].cy));
+}
+
+{
   // Nuancier imprimé : 3 lignes de 6 pastilles, numéro de 3 chiffres sous chacune, papier jaunâtre.
   // Une étiquette (ligne 2, colonne 3) est volontairement absente.
   const papier = [238, 232, 214];
