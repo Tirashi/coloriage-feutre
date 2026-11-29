@@ -1,0 +1,335 @@
+/* Coloriage-feutre : interface (maquette 1, direction A). Tout reste sur l'appareil (localStorage). */
+(function () {
+  'use strict';
+  const C = window.Couleurs;
+  const $ = (s) => document.querySelector(s);
+  const CLE_F = 'coloriage-feutres', CLE_P = 'coloriage-projets';
+
+  const hexOk = (h) => typeof h === 'string' && /^#[0-9a-f]{6}$/i.test(h);
+  const numOk = (n) => typeof n === 'string' && /^[0-9A-Za-z]{1,6}$/.test(n);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pluriel = (n, un, plus) => n + ' ' + (n > 1 ? plus : un);
+  const comparer = (a, b) => {
+    const x = parseInt(a.n, 10), y = parseInt(b.n, 10);
+    if (isFinite(x) && isFinite(y) && x !== y) return x - y;
+    return a.n.localeCompare(b.n, 'fr', { numeric: true });
+  };
+  const prochain = (tab) => {
+    const m = tab.map((l) => parseInt(l.n, 10)).filter(isFinite);
+    return m.length ? Math.max.apply(null, m) + 1 : 1;
+  };
+
+  function lire(cle) {
+    try {
+      const v = JSON.parse(localStorage.getItem(cle));
+      return Array.isArray(v) ? v : [];
+    } catch (e) { return []; }
+  }
+  function ecrire(cle, v) {
+    try { localStorage.setItem(cle, JSON.stringify(v)); } catch (e) { /* stockage refusé : on garde en mémoire */ }
+  }
+
+  const etat = {
+    feutres: lire(CLE_F).filter((f) => f && numOk(f.n) && hexOk(f.c)),
+    projets: lire(CLE_P).filter((p) => p && typeof p.titre === 'string' && Array.isArray(p.legende)),
+    brouillon: { titre: '', legende: [] },
+    rev: null,       // photo en cours de lecture : { cible, mode, lignes, canvas, data, papier }
+    attente: null    // photo demandée : { cible, mode }
+  };
+  etat.feutres.sort(comparer);
+  const sauverFeutres = () => ecrire(CLE_F, etat.feutres);
+  const sauverProjets = () => ecrire(CLE_P, etat.projets);
+
+  // ----- Listes modifiables (numéro, couleur, retrait) -----
+  function lier(conteneur, getTab, o) {
+    conteneur.addEventListener('input', (e) => {
+      const el = e.target, tab = getTab(), l = tab[+el.dataset.i];
+      if (!l) return;
+      if (el.dataset.k === 'n') l.n = el.value.trim();
+      else if (el.dataset.k === 'c') {
+        l.c = el.value;
+        const hx = el.closest('.ligne').querySelector('.hex');
+        if (hx) hx.textContent = el.value.toUpperCase();
+      }
+      if (o.apres) o.apres();
+    });
+    conteneur.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-suppr]');
+      if (!b) return;
+      const tab = getTab(), i = +b.dataset.suppr;
+      if (o.avant && !o.avant(tab[i])) return;
+      tab.splice(i, 1);
+      if (o.apres) o.apres();
+      o.rendre();
+    });
+  }
+
+  function htmlEditable(tab, nom, rect) {
+    return tab.map((l, i) =>
+      '<div class="ligne">' +
+      '<input type="color" class="pastille' + (rect ? ' rect' : '') + '" value="' + l.c + '" data-i="' + i + '" data-k="c" aria-label="Couleur du ' + nom + ' ' + esc(l.n) + '">' +
+      '<span class="hex">' + l.c.toUpperCase() + '</span>' +
+      '<label class="num">N° <input type="text" inputmode="numeric" maxlength="6" value="' + esc(l.n) + '" data-i="' + i + '" data-k="n" aria-label="Numéro du ' + nom + '"></label>' +
+      '<button type="button" class="x" data-suppr="' + i + '" aria-label="Retirer le ' + nom + ' ' + esc(l.n) + '">✕</button>' +
+      '</div>').join('');
+  }
+
+  // ----- Mes feutres -----
+  function rendreFeutres() {
+    $('#feutres-compte').textContent = 'Nicety · ' + pluriel(etat.feutres.length, 'feutre enregistré', 'feutres enregistrés');
+    $('#liste-feutres').innerHTML = etat.feutres.length ? etat.feutres.map((f, i) =>
+      '<div class="ligne">' +
+      '<input type="color" class="pastille" value="' + f.c + '" data-i="' + i + '" data-k="c" aria-label="Couleur du feutre ' + esc(f.n) + '">' +
+      '<div class="texte"><div class="nom">N° ' + esc(f.n) + '</div><div class="hex">' + f.c.toUpperCase() + '</div></div>' +
+      '<span class="puce">' + (f.src === 'photo' ? 'd\'après photo' : 'saisi') + '</span>' +
+      '<button type="button" class="x" data-suppr="' + i + '" aria-label="Supprimer le feutre ' + esc(f.n) + '">✕</button>' +
+      '</div>').join('') : '<p class="vide">Aucun feutre pour l\'instant. Commence par la photo d\'un nuancier.</p>';
+  }
+  lier($('#liste-feutres'), () => etat.feutres, {
+    rendre: rendreFeutres, apres: sauverFeutres,
+    avant: (f) => confirm('Supprimer le feutre N° ' + f.n + ' ?')
+  });
+
+  function message(texte) {
+    const m = $('#feutres-message');
+    m.textContent = texte; m.hidden = !texte;
+    clearTimeout(message.t);
+    if (texte) message.t = setTimeout(() => { m.hidden = true; }, 6000);
+  }
+
+  $('#btn-main-feutre').addEventListener('click', () => {
+    const f = $('#form-main');
+    f.hidden = !f.hidden;
+    if (!f.hidden) { $('#main-n').value = String(prochain(etat.feutres)); $('#main-n').focus(); }
+  });
+  $('#form-main').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const n = $('#main-n').value.trim(), c = $('#main-c').value;
+    if (!numOk(n) || !hexOk(c)) return message('Numéro : lettres et chiffres, 6 caractères au plus.');
+    etat.feutres = etat.feutres.filter((f) => f.n !== n);
+    etat.feutres.push({ n: n, c: c.toLowerCase(), src: 'main' });
+    etat.feutres.sort(comparer);
+    sauverFeutres();
+    $('#form-main').hidden = true;
+    rendreFeutres();
+    message('Feutre N° ' + n + ' ajouté.');
+  });
+
+  // ----- Lecture d'une photo -----
+  function demanderPhoto(cible, mode) {
+    etat.attente = { cible: cible, mode: mode };
+    const f = $('#fichier');
+    f.value = '';
+    f.click();
+  }
+
+  function chargerImage(fichier) {
+    return new Promise((ok, ko) => {
+      const url = URL.createObjectURL(fichier), im = new Image();
+      im.onload = () => { URL.revokeObjectURL(url); ok(im); };
+      im.onerror = () => { URL.revokeObjectURL(url); ko(new Error('image illisible')); };
+      im.src = url;
+    });
+  }
+
+  const suivant = () => prochain((etat.rev.cible === 'feutres' ? etat.feutres : etat.brouillon.legende).concat(etat.rev.lignes));
+
+  async function traiterPhoto(fichier) {
+    const att = etat.attente;
+    if (!att) return;
+    try {
+      const im = await chargerImage(fichier);
+      const k = Math.min(1, 560 / Math.max(im.naturalWidth, im.naturalHeight));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(im.naturalWidth * k));
+      cv.height = Math.max(1, Math.round(im.naturalHeight * k));
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(im, 0, 0, cv.width, cv.height);
+      const data = ctx.getImageData(0, 0, cv.width, cv.height);
+
+      if (!etat.rev || etat.rev.cible !== att.cible) etat.rev = { cible: att.cible, lignes: [] };
+      const rev = etat.rev;
+      rev.lignes.forEach((l) => { delete l.x; delete l.y; });
+      rev.mode = att.mode; rev.canvas = cv; rev.data = data;
+      rev.papier = C.estimerPapier(data);
+      rev.trouves = 0;
+      if (att.mode !== 'un') {
+        const res = C.analyserImage(data, { mode: att.mode, papier: rev.papier });
+        res.elements.forEach((el) => rev.lignes.push({ n: String(suivant()), c: el.c, x: el.cx, y: el.cy }));
+        rev.trouves = res.elements.length;
+      }
+      if (location.hash === '#photo') afficher('photo'); else location.hash = '#photo';
+    } catch (e) {
+      const m = $('#feutres-message');
+      m.textContent = 'Cette photo n\'a pas pu être lue. Essaie une autre photo.';
+      m.hidden = false;
+    }
+  }
+  $('#fichier').addEventListener('change', (e) => { if (e.target.files[0]) traiterPhoto(e.target.files[0]); });
+
+  function dessinerPhoto() {
+    const rev = etat.rev, cv = $('#photo-canvas');
+    cv.width = rev.canvas.width; cv.height = rev.canvas.height;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(rev.canvas, 0, 0);
+    ctx.font = 'bold 13px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    rev.lignes.forEach((l) => {
+      if (l.x == null) return;
+      ctx.beginPath(); ctx.arc(l.x, l.y, 13, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#17806D'; ctx.stroke();
+      ctx.fillStyle = '#1F1D18'; ctx.fillText(l.n, l.x, l.y + 1);
+    });
+  }
+
+  function rendrePhoto() {
+    const rev = etat.rev, feutres = rev.cible === 'feutres', n = rev.lignes.length;
+    $('#photo-titre').textContent = feutres ? 'Ajouter des feutres' : 'Photo de la légende';
+    dessinerPhoto();
+    let info;
+    if (rev.mode === 'un') info = n ? 'Vérifie le numéro. Touche la photo pour ajouter un autre feutre.' : 'Touche le carré colorié du feutre sur la photo.';
+    else if (!rev.trouves && !n) info = 'Aucune couleur repérée. Touche les carrés coloriés sur la photo, ou refais la photo à plat, en pleine lumière.';
+    else info = (rev.trouves ? pluriel(rev.trouves, 'couleur repérée', 'couleurs repérées') + ' sur la photo. ' : '') + 'Vérifie les numéros. Touche la photo pour en ajouter une.';
+    $('#photo-info').textContent = info;
+    $('#photo-liste').innerHTML = htmlEditable(rev.lignes, feutres ? 'feutre' : 'numéro', !feutres);
+    const v = $('#photo-valider');
+    v.textContent = feutres ? 'Ajouter ' + (n > 1 ? 'ces ' + n + ' feutres' : n === 1 ? 'ce feutre' : 'les feutres') : 'Ajouter ' + (n > 1 ? 'ces ' + n + ' couleurs' : n === 1 ? 'cette couleur' : 'les couleurs') + ' à la légende';
+    v.setAttribute('aria-disabled', n ? 'false' : 'true');
+    $('#photo-erreur').hidden = true;
+  }
+  lier($('#photo-liste'), () => (etat.rev ? etat.rev.lignes : []), { rendre: rendrePhoto, apres: () => { if (etat.rev) dessinerPhoto(); } });
+
+  $('#photo-canvas').addEventListener('click', (e) => {
+    const rev = etat.rev, cv = $('#photo-canvas'), r = cv.getBoundingClientRect();
+    if (!rev) return;
+    const x = (e.clientX - r.left) * cv.width / r.width, y = (e.clientY - r.top) * cv.height / r.height;
+    rev.lignes.push({ n: String(suivant()), c: C.echantillon(rev.data, x, y, rev.papier), x: x, y: y });
+    rendrePhoto();
+  });
+
+  function erreurPhoto(t) { const p = $('#photo-erreur'); p.textContent = t; p.hidden = false; }
+  $('#photo-valider').addEventListener('click', () => {
+    const rev = etat.rev;
+    if (!rev || !rev.lignes.length) return erreurPhoto('Aucune couleur à ajouter. Touche la photo pour en choisir une.');
+    const vus = new Set();
+    for (const l of rev.lignes) {
+      if (!numOk(l.n)) return erreurPhoto('Un numéro manque ou est trop long (lettres et chiffres, 6 au plus).');
+      if (vus.has(l.n)) return erreurPhoto('Le numéro ' + l.n + ' est utilisé deux fois.');
+      vus.add(l.n);
+    }
+    const n = rev.lignes.length;
+    if (rev.cible === 'feutres') {
+      etat.feutres = etat.feutres.filter((f) => !vus.has(f.n)).concat(rev.lignes.map((l) => ({ n: l.n, c: l.c.toLowerCase(), src: 'photo' })));
+      etat.feutres.sort(comparer);
+      sauverFeutres();
+      etat.rev = null;
+      message(pluriel(n, 'feutre ajouté', 'feutres ajoutés') + '.');
+      location.hash = '#feutres';
+    } else {
+      const b = etat.brouillon;
+      b.legende = b.legende.filter((l) => !vus.has(l.n)).concat(rev.lignes.map((l) => ({ n: l.n, c: l.c.toLowerCase() })));
+      b.legende.sort(comparer);
+      etat.rev = null;
+      location.hash = '#nouveau';
+    }
+  });
+  $('#photo-autre').addEventListener('click', () => {
+    const rev = etat.rev;
+    demanderPhoto(rev.cible, rev.mode === 'un' ? (rev.cible === 'feutres' ? 'traits' : 'pastilles') : rev.mode);
+  });
+  $('#photo-retour').addEventListener('click', () => {
+    const rev = etat.rev;
+    if (rev && rev.lignes.length && !confirm('Abandonner ces ' + rev.lignes.length + ' couleurs ?')) return;
+    const cible = rev ? rev.cible : 'feutres';
+    etat.rev = null;
+    location.hash = cible === 'feutres' ? '#feutres' : '#nouveau';
+  });
+  $('#btn-photo-feutres').addEventListener('click', () => demanderPhoto('feutres', 'traits'));
+  $('#btn-un-feutre').addEventListener('click', () => demanderPhoto('feutres', 'un'));
+
+  // ----- Nouveau coloriage -----
+  function rendreNouveau() {
+    const b = etat.brouillon;
+    $('#titre').value = b.titre;
+    $('#liste-legende').innerHTML = htmlEditable(b.legende, 'numéro', true);
+    $('#legende-compte').textContent = pluriel(b.legende.length, 'couleur dans la légende', 'couleurs dans la légende');
+    $('#nouveau-erreur').hidden = true;
+  }
+  lier($('#liste-legende'), () => etat.brouillon.legende, { rendre: rendreNouveau });
+  $('#titre').addEventListener('input', (e) => { etat.brouillon.titre = e.target.value; });
+
+  function ajouterLigneLegende() {
+    const b = etat.brouillon;
+    b.legende.push({ n: String(prochain(b.legende)), c: '#ffffff' });
+    rendreNouveau();
+    const champs = $('#liste-legende').querySelectorAll('input[data-k=n]');
+    if (champs.length) champs[champs.length - 1].focus();
+  }
+  $('#btn-photo-legende').addEventListener('click', () => demanderPhoto('legende', 'pastilles'));
+  $('#btn-main-legende').addEventListener('click', ajouterLigneLegende);
+  $('#btn-ajout-couleur').addEventListener('click', ajouterLigneLegende);
+  $('#nouveau-retour').addEventListener('click', () => {
+    const b = etat.brouillon;
+    if ((b.titre.trim() || b.legende.length) && !confirm('Abandonner ce coloriage ?')) return;
+    etat.brouillon = { titre: '', legende: [] };
+    location.hash = '#coloriages';
+  });
+  $('#btn-creer').addEventListener('click', () => {
+    const b = etat.brouillon, titre = b.titre.trim(), e = $('#nouveau-erreur');
+    const fail = (t) => { e.textContent = t; e.hidden = false; };
+    if (!titre) return fail('Donne un titre au coloriage.');
+    if (!b.legende.length) return fail('Ajoute au moins une couleur à la légende.');
+    const vus = new Set();
+    for (const l of b.legende) {
+      if (!numOk(l.n)) return fail('Un numéro de la légende manque ou est trop long.');
+      if (vus.has(l.n)) return fail('Le numéro ' + l.n + ' est utilisé deux fois.');
+      vus.add(l.n);
+    }
+    etat.projets.unshift({
+      id: Date.now().toString(36), titre: titre,
+      legende: b.legende.map((l) => ({ n: l.n, c: l.c.toLowerCase() })).sort(comparer),
+      maj: new Date().toISOString()
+    });
+    sauverProjets();
+    etat.brouillon = { titre: '', legende: [] };
+    location.hash = '#coloriages';
+  });
+
+  // ----- Mes coloriages -----
+  function rendreColoriages() {
+    $('#coloriages-compte').textContent = pluriel(etat.projets.length, 'coloriage', 'coloriages');
+    $('#liste-coloriages').innerHTML = etat.projets.length ? etat.projets.map((p, i) =>
+      '<div class="projet"><div class="texte"><div class="nom">' + esc(p.titre) + '</div>' +
+      '<div class="petit">' + pluriel(p.legende.length, 'couleur', 'couleurs') + ' · ' + new Date(p.maj).toLocaleDateString('fr-FR') + '</div>' +
+      '<div class="bande">' + p.legende.filter((l) => hexOk(l.c)).map((l) => '<i style="background:' + l.c + '"></i>').join('') + '</div></div>' +
+      '<button type="button" class="x" data-suppr="' + i + '" aria-label="Supprimer ' + esc(p.titre) + '">✕</button></div>').join('')
+      : '<p class="vide">Aucun coloriage pour l\'instant.</p>';
+  }
+  lier($('#liste-coloriages'), () => etat.projets, {
+    rendre: rendreColoriages, apres: sauverProjets,
+    avant: (p) => confirm('Supprimer « ' + p.titre + ' » ?')
+  });
+  $('#btn-nouveau').addEventListener('click', () => { location.hash = '#nouveau'; });
+
+  // ----- Écrans -----
+  function afficher(nom) {
+    document.querySelectorAll('.ecran').forEach((s) => { s.hidden = s.id !== 'ecran-' + nom; });
+    $('#nav').hidden = nom !== 'feutres' && nom !== 'coloriages';
+    $('#nav-feutres').setAttribute('aria-current', nom === 'feutres' ? 'page' : 'false');
+    $('#nav-coloriages').setAttribute('aria-current', nom === 'coloriages' ? 'page' : 'false');
+    if (nom === 'feutres') rendreFeutres();
+    else if (nom === 'coloriages') rendreColoriages();
+    else if (nom === 'nouveau') rendreNouveau();
+    else if (nom === 'photo') rendrePhoto();
+    window.scrollTo(0, 0);
+  }
+  function route() {
+    let nom = location.hash.slice(1) || 'feutres';
+    if (['feutres', 'coloriages', 'nouveau', 'photo'].indexOf(nom) < 0) nom = 'feutres';
+    if (nom === 'photo' && !etat.rev) { nom = 'feutres'; history.replaceState(null, '', '#feutres'); }
+    afficher(nom);
+  }
+  window.addEventListener('hashchange', route);
+  route();
+})();

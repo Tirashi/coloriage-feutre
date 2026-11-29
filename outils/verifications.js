@@ -1,0 +1,116 @@
+// Vérifications rapides, sans navigateur : node outils/verifications.js
+'use strict';
+const C = require('../js/couleurs.js');
+
+let echecs = 0, total = 0;
+function verifier(nom, ok, detail) {
+  total++;
+  if (!ok) { echecs++; console.log('✗ ' + nom + (detail ? ' : ' + detail : '')); }
+}
+const proche = (a, b, tol) => Math.abs(a - b) <= tol;
+
+// 1. Conversions
+verifier('hex → rgb', C.hexVersRgb('#2B6FD6').join() === '43,111,214');
+verifier('hex court', C.hexVersRgb('#fff').join() === '255,255,255');
+verifier('rgb → hex', C.rgbVersHex(43, 111, 214) === '#2b6fd6');
+verifier('rgb → hex borné', C.rgbVersHex(300, -5, 127.6) === '#ff0080');
+{
+  const b = C.rgbVersLab(255, 255, 255), n = C.rgbVersLab(0, 0, 0), r = C.rgbVersLab(255, 0, 0);
+  verifier('Lab du blanc', proche(b[0], 100, 0.01) && proche(b[1], 0, 0.01) && proche(b[2], 0, 0.01), b.join());
+  verifier('Lab du noir', proche(n[0], 0, 0.01) && proche(n[1], 0, 0.01), n.join());
+  verifier('Lab du rouge sRGB', proche(r[0], 53.24, 0.05) && proche(r[1], 80.09, 0.05) && proche(r[2], 67.20, 0.05), r.join());
+}
+
+// 2. Delta E 2000 : jeu de test de Sharma, Wu et Dalal (2005)
+const SHARMA = [
+  [[50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425],
+  [[50, 3.1571, -77.2803], [50, 0, -82.7485], 2.8615],
+  [[50, 2.8361, -74.0200], [50, 0, -82.7485], 3.4412],
+  [[50, -1.3802, -84.2814], [50, 0, -82.7485], 1.0000],
+  [[50, -1.1848, -84.8006], [50, 0, -82.7485], 1.0000],
+  [[50, 2.5, 0], [50, 0, -2.5], 4.3065],
+  [[50, 2.5, 0], [73, 25, -18], 27.1492],
+  [[50, 2.5, 0], [61, -5, 29], 22.8977],
+  [[50, 2.5, 0], [56, -27, -3], 31.9030],
+  [[50, 2.5, 0], [58, 24, 15], 19.4535],
+  [[50, 0, 0], [50, -1, 2], 2.3669]
+];
+SHARMA.forEach((t, i) => {
+  const e = C.deltaE2000(t[0], t[1]);
+  verifier('Sharma n°' + (i + 1), proche(e, t[2], 0.0001), e.toFixed(4) + ' au lieu de ' + t[2]);
+  verifier('Sharma n°' + (i + 1) + ' (sens inverse)', proche(C.deltaE2000(t[1], t[0]), t[2], 0.0001));
+});
+verifier('écart nul', C.deltaE2000(C.hexVersLab('#2b6fd6'), C.hexVersLab('#2b6fd6')) === 0);
+verifier('deux feutres identiques', C.deltaE2000(C.hexVersLab('#e4312b'), C.hexVersLab('#E4312B')) === 0);
+verifier('rouge loin du bleu', C.deltaE2000(C.hexVersLab('#e4312b'), C.hexVersLab('#2b6fd6')) > 40);
+
+// 3. Lecture d'une photo synthétique
+function image(w, h, rgb) {
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { data[i * 4] = rgb[0]; data[i * 4 + 1] = rgb[1]; data[i * 4 + 2] = rgb[2]; data[i * 4 + 3] = 255; }
+  return { width: w, height: h, data };
+}
+function rect(img, x0, y0, x1, y1, rgb) {
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const p = (y * img.width + x) * 4;
+    img.data[p] = rgb[0]; img.data[p + 1] = rgb[1]; img.data[p + 2] = rgb[2];
+  }
+}
+const ecart = (hex, rgb) => C.deltaE2000(C.hexVersLab(hex), C.rgbVersLab(rgb[0], rgb[1], rgb[2]));
+
+{
+  // Papier jaunâtre (lumière chaude) : les couleurs vues sont les vraies multipliées par le papier
+  const papier = [235, 228, 205];
+  const vraies = [[200, 30, 40], [40, 160, 70], [40, 80, 200]];
+  const vue = (c) => c.map((v, i) => Math.round(v * papier[i] / 255));
+  const img = image(220, 170, papier);
+  vraies.forEach((c, k) => {
+    rect(img, 20, 15 + k * 50, 50, 45 + k * 50, vue(c));      // carré colorié de 30 px
+    rect(img, 80, 20 + k * 50, 81, 40 + k * 50, [30, 30, 30]); // chiffre écrit fin (1 px)
+    rect(img, 90, 28 + k * 50, 93, 30 + k * 50, [30, 30, 30]); // trait de plume épais (3 px)
+  });
+  const r = C.analyserImage(img, { mode: 'traits' });
+  verifier('3 carrés repérés', r.elements.length === 3, r.elements.length + ' trouvés');
+  verifier('papier estimé', r.papier.every((v, i) => proche(v, papier[i], 2)), r.papier.join());
+  if (r.elements.length === 3) {
+    vraies.forEach((c, k) => verifier('couleur ' + (k + 1) + ' corrigée', ecart(r.elements[k].c, c) < 4, r.elements[k].c + ' (écart ' + ecart(r.elements[k].c, c).toFixed(1) + ')'));
+    verifier('ordre de haut en bas', r.elements[0].cy < r.elements[1].cy && r.elements[1].cy < r.elements[2].cy);
+  }
+  const t = C.echantillon(img, 35, 30, r.papier);
+  verifier('couleur touchée', ecart(t, vraies[0]) < 4, t);
+}
+{
+  const papier = [250, 250, 250];
+  const rien = C.analyserImage(image(120, 90, papier), { mode: 'traits' });
+  verifier('page blanche : aucun trait', rien.elements.length === 0, rien.elements.length + ' trouvés');
+}
+{
+  // Deux feutres de même couleur côte à côte : deux éléments, lus de gauche à droite
+  const img = image(200, 100, [245, 245, 245]);
+  rect(img, 20, 30, 50, 60, [228, 49, 43]);
+  rect(img, 100, 32, 130, 62, [228, 49, 43]);
+  const r = C.analyserImage(img, { mode: 'traits' });
+  verifier('deux feutres identiques', r.elements.length === 2 && r.elements[0].c === r.elements[1].c && r.elements[0].cx < r.elements[1].cx);
+}
+{
+  // Légende : quatre pastilles de 20 px avec un chiffre sombre au milieu
+  const papier = [248, 246, 240];
+  const vraies = [[191, 227, 245], [244, 198, 215], [127, 178, 229], [232, 210, 166]];
+  const img = image(220, 90, papier);
+  vraies.forEach((c, k) => {
+    rect(img, 15 + k * 50, 30, 35 + k * 50, 50, c);
+    rect(img, 23 + k * 50, 35, 26 + k * 50, 45, [40, 40, 40]);
+  });
+  const r = C.analyserImage(img, { mode: 'pastilles' });
+  verifier('4 pastilles repérées', r.elements.length === 4, r.elements.length + ' trouvées');
+  if (r.elements.length === 4) {
+    vraies.forEach((c, k) => verifier('pastille ' + (k + 1), ecart(r.elements[k].c, c) < 5, r.elements[k].c));
+    verifier('pastilles de gauche à droite', r.elements[0].cx < r.elements[1].cx && r.elements[2].cx < r.elements[3].cx);
+  }
+}
+
+if (echecs) {
+  console.log('\n' + echecs + ' vérification(s) en échec sur ' + total + '.');
+  process.exit(1);
+}
+console.log(total + ' vérifications : Tout est bon.');

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17806D">
+<title>Coloriage-feutre</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="appli">
+
+  <!-- Mes feutres -->
+  <section id="ecran-feutres" class="ecran" hidden>
+    <header class="entete">
+      <h1>Mes feutres</h1>
+      <p id="feutres-compte"></p>
+    </header>
+    <div class="actions">
+      <button type="button" id="btn-photo-feutres" class="bouton principal">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+        Ajouter par photo
+      </button>
+      <div class="deux">
+        <button type="button" id="btn-un-feutre" class="bouton">Un seul feutre</button>
+        <button type="button" id="btn-main-feutre" class="bouton">Saisir à la main</button>
+      </div>
+      <form id="form-main" class="form-main" hidden>
+        <label>N° <input id="main-n" type="text" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
+        <input id="main-c" type="color" value="#2b6fd6" class="pastille" aria-label="Couleur du feutre">
+        <button type="submit" class="bouton principal compact">Ajouter</button>
+      </form>
+      <p id="feutres-message" class="message" role="status" hidden></p>
+    </div>
+    <div id="liste-feutres" class="liste"></div>
+    <p class="note">Pour la photo : colorie un petit carré (environ 1 cm) avec chaque feutre, écris son numéro à côté, sur du papier blanc, à plat, en pleine lumière. Couleurs estimées d'après photo : l'essai sur le papier fait foi.</p>
+  </section>
+
+  <!-- Photo : vérifier les couleurs repérées -->
+  <section id="ecran-photo" class="ecran" hidden>
+    <header class="barre">
+      <button type="button" id="photo-retour" class="retour" aria-label="Retour">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <h1 id="photo-titre">Ajouter des feutres</h1>
+    </header>
+    <div class="cadre-photo"><canvas id="photo-canvas" aria-label="Photo : touche une couleur pour l'ajouter"></canvas></div>
+    <p id="photo-info" class="info"></p>
+    <div id="photo-liste" class="liste"></div>
+    <div class="pied">
+      <p id="photo-erreur" class="erreur" role="alert" hidden></p>
+      <button type="button" id="photo-valider" class="bouton principal"></button>
+      <button type="button" id="photo-autre" class="bouton">＋ Ajouter une autre photo</button>
+      <p class="petit">La photo reste sur ton appareil : elle n'est ni envoyée ni enregistrée.</p>
+    </div>
+  </section>
+
+  <!-- Nouveau coloriage -->
+  <section id="ecran-nouveau" class="ecran" hidden>
+    <header class="barre">
+      <button type="button" id="nouveau-retour" class="retour" aria-label="Retour">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <h1>Nouveau coloriage</h1>
+    </header>
+    <div class="champ">
+      <label for="titre">Titre</label>
+      <input id="titre" type="text" maxlength="80" autocomplete="off" placeholder="Nom du coloriage">
+    </div>
+    <div class="bloc">
+      <div class="gras">Nuancier du coloriage</div>
+      <p class="petit">La légende en bas de la page : un numéro, une couleur.</p>
+      <div class="deux">
+        <button type="button" id="btn-photo-legende" class="bouton principal">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          Photo de la légende
+        </button>
+        <button type="button" id="btn-main-legende" class="bouton">Saisir à la main</button>
+      </div>
+    </div>
+    <div id="liste-legende" class="liste"></div>
+    <button type="button" id="btn-ajout-couleur" class="pointille">＋ Ajouter une couleur</button>
+    <div class="pied">
+      <p id="legende-compte" class="petit"></p>
+      <p id="nouveau-erreur" class="erreur" role="alert" hidden></p>
+      <button type="button" id="btn-creer" class="bouton principal">Créer le projet</button>
+    </div>
+  </section>
+
+  <!-- Mes coloriages -->
+  <section id="ecran-coloriages" class="ecran" hidden>
+    <header class="entete">
+      <h1>Mes coloriages</h1>
+      <p id="coloriages-compte"></p>
+    </header>
+    <div class="actions">
+      <button type="button" id="btn-nouveau" class="bouton principal">＋ Nouveau coloriage</button>
+    </div>
+    <div id="liste-coloriages" class="liste"></div>
+  </section>
+
+</main>
+
+<nav id="nav" aria-label="Sections">
+  <a href="#feutres" id="nav-feutres">Mes feutres</a>
+  <a href="#coloriages" id="nav-coloriages">Mes coloriages</a>
+</nav>
+
+<input type="file" id="fichier" accept="image/*" hidden>
+<script src="js/couleurs.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
