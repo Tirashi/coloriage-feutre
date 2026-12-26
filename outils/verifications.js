@@ -1,6 +1,7 @@
 // Vérifications rapides, sans navigateur : node outils/verifications.js
 'use strict';
 const C = require('../js/couleurs.js');
+const P = require('../js/partage.js');
 
 let echecs = 0, total = 0;
 function verifier(nom, ok, detail) {
@@ -177,6 +178,21 @@ const ecart = (hex, rgb) => C.deltaE2000(C.hexVersLab(hex), C.rgbVersLab(rgb[0],
   const carres = image(220, 170, [235, 228, 205]);
   rect(carres, 20, 15, 50, 45, [200, 30, 40]);
   verifier('un seul carré : pas de nuancier', C.analyserNuancier(carres) === null);
+}
+
+// Boîte envoyée par lien
+{
+  const f = (n, c, src) => ({ n: n, c: c, src: src || 'photo' });
+  const tour = (b) => { const r = P.decoder('Voici : https://exemple.fr/#recevoir/' + P.coder(b) + '. Bisous'); return r && JSON.stringify({ nom: r.nom, feutres: r.feutres }) === JSON.stringify(b); };
+  const grande = { nom: 'Nicety 180', feutres: [] };
+  for (let k = 1; k <= 180; k++) grande.feutres.push(f(String(k).padStart(3, '0'), C.rgbVersHex(k, 255 - k, (k * 37) % 256)));
+  const code = P.coder(grande);
+  verifier('lien : 180 feutres', tour(grande));
+  verifier('lien : longueur raisonnable', code.length < 1400, code.length + '');
+  verifier('lien : numéros variés, accents', tour({ nom: 'Boîte d\'été 🎨 <b>', feutres: [f('007', '#ff0000'), f('A12', '#00ff00', 'main'), f('0012', '#0000ff'), f('013', '#123456'), f('013', '#abcdef', 'main'), f('999', '#000000'), f('1000', '#ffffff'), f('999999', '#010203')] }));
+  verifier('lien coupé refusé', [1, 5, 9, 200, 1000].every((k) => P.decoder(code.slice(0, -k)) === null));
+  verifier('lien abîmé refusé', P.decoder(code.replace('p', 'm')) === null && P.decoder(code + 'a') === null);
+  verifier('texte sans lien refusé', P.decoder('') === null && P.decoder('bonjour') === null);
 }
 
 if (echecs) {

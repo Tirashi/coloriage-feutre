@@ -9,7 +9,7 @@
 - Mieux repérer les étiquettes quand la photo est petite ou les chiffres pâles (une étiquette sur 180 manquait à 2400 px).
 - **Correspondance** : pour chaque numéro de la légende, le feutre le plus proche (Delta E 2000) avec son écart, et une alerte quand aucun feutre n'est assez proche. ✅ Fait (29/11) : maquette 2, direction **B « cartes »** ; seuils : très proche ≤ 3, aucun assez proche > 8 (`SEUIL_PROCHE`, `SEUIL_ALERTE` dans `couleurs.js`, à ajuster à l'essai). Reste : deux feutres superposés quand l'alerte s'affiche, alternatives (2e et 3e feutre).
 - Proposer deux feutres superposés quand rien n'est assez proche.
-- Exporter / importer la boîte de feutres en fichier JSON (sauvegarde, changement de téléphone).
+- ✅ **Envoyer une boîte par lien** (26/12) : voir `CLAUDE.md`. Reste : exporter / importer toutes les données en fichier JSON (sauvegarde, changement de téléphone, coloriages compris).
 - Installer l'appli sur le téléphone (PWA, hors ligne).
 - Photo de la légende : essayer avec de vraies pages et régler les seuils de `analyserImage` (pastilles pâles, pastille blanche).
 

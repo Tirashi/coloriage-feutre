@@ -87,6 +87,9 @@ input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #1780
 .boite .nom{font-size:17px;font-weight:700}
 .boite svg{flex:none;color:var(--doux)}
 .gestion{padding:18px 20px 0}
+.recue{margin:0 20px 14px;padding:14px;border:2px solid var(--vert);border-radius:16px;background:#fff}
+.recue .nom{margin-top:2px;font-size:17px;font-weight:700;overflow-wrap:anywhere}
+.recue .deux{margin-top:12px}
 .inters{margin:12px 20px 0;padding:4px 14px 0;border:1px solid #D9D1C0;border-radius:16px;background:#fff}
 .inters .gras{padding:8px 0 4px}
 .inter{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--fin)}

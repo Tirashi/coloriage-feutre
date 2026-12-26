@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <main id="appli">
@@ -19,12 +19,19 @@
       <h1>Mes boîtes</h1>
       <p id="boites-compte"></p>
     </header>
+    <div id="boite-recue" class="recue" hidden></div>
     <div class="actions">
       <button type="button" id="btn-nouvelle-boite" class="bouton principal">＋ Nouvelle boîte</button>
       <form id="form-boite" class="form-main" hidden>
         <label>Nom <input id="boite-nom" type="text" maxlength="40" autocomplete="off" placeholder="Boîte 2" required></label>
         <button type="submit" class="bouton principal compact">Créer</button>
       </form>
+      <button type="button" id="btn-recevoir" class="bouton">Recevoir une boîte</button>
+      <form id="form-recevoir" class="form-main" hidden>
+        <label>Lien <input id="recevoir-lien" type="text" autocomplete="off" placeholder="Colle le lien reçu" required></label>
+        <button type="submit" class="bouton principal compact">Ouvrir</button>
+      </form>
+      <p id="boites-erreur" class="erreur" role="alert" hidden></p>
     </div>
     <div id="liste-boites" class="cartes"></div>
     <p class="note">Touche une boîte pour voir ses feutres et en ajouter par photo.</p>
@@ -53,10 +60,13 @@
         <input id="main-c" type="color" value="#2b6fd6" class="pastille" aria-label="Couleur du feutre">
         <button type="submit" class="bouton principal compact">Ajouter</button>
       </form>
+      <button type="button" id="btn-envoyer" class="bouton">Envoyer cette boîte</button>
+      <p id="envoi-message" class="message" role="status" hidden></p>
       <p id="feutres-message" class="message" role="status" hidden></p>
     </div>
     <div id="liste-feutres" class="liste"></div>
     <p class="note">Pour la photo : colorie un petit carré (environ 1 cm) avec chaque feutre, écris son numéro à côté, sur du papier blanc, à plat, en pleine lumière. Couleurs estimées d'après photo : l'essai sur le papier fait foi.</p>
+    <p class="note">Envoyer une boîte crée un lien à partager : la personne reçoit une copie, tes changements suivants ne lui parviennent pas.</p>
     <div class="deux gestion">
       <button type="button" id="btn-renommer" class="bouton compact">Renommer la boîte</button>
       <button type="button" id="btn-suppr-boite" class="bouton compact">Supprimer la boîte</button>
@@ -149,7 +159,8 @@
 </nav>
 
 <input type="file" id="fichier" accept="image/*" hidden>
-<script src="js/couleurs.js?v=4"></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/couleurs.js?v=5"></script>
+<script src="js/partage.js?v=5"></script>
+<script src="js/app.js?v=5"></script>
 </body>
 </html>

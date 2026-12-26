@@ -1,7 +1,7 @@
-/* Coloriage-feutre : interface (maquette 1, direction A). Tout reste sur l'appareil (localStorage). */
+/* Coloriage-feutre : interface (maquette 1, direction A). Tout reste sur l'appareil (localStorage), sauf une boîte que l'on envoie par lien. */
 (function () {
   'use strict';
-  const C = window.Couleurs;
+  const C = window.Couleurs, P = window.Partage;
   const $ = (s) => document.querySelector(s);
   const CLE_F = 'coloriage-feutres', CLE_P = 'coloriage-projets', CLE_B = 'coloriage-boites';
 
@@ -36,10 +36,13 @@
     projets: lire(CLE_P).filter((p) => p && typeof p.titre === 'string' && Array.isArray(p.legende)),
     brouillon: { titre: '', legende: [] },
     rev: null,       // photo en cours de lecture : { cible, mode, lignes, canvas, data, papier }
-    attente: null    // photo demandée : { cible, mode }
+    attente: null,   // photo demandée : { cible, mode }
+    recue: null      // boîte arrivée par un lien, pas encore ajoutée : { nom, feutres, code }
   };
   // Compatibilité : les anciens feutres (sans boîte) vont dans la première boîte, « Ma boîte » au départ.
-  (function charger() {
+  let vu = '';         // ce que cet onglet connaît du stockage
+  const stocke = () => { try { return localStorage.getItem(CLE_B) + '\n' + localStorage.getItem(CLE_F); } catch (e) { return vu; } };
+  function charger() {
     const lues = lire(CLE_B).filter((b) => b && typeof b.id === 'string' && typeof b.nom === 'string');
     etat.boites = lues.map((b) => ({ id: b.id, nom: b.nom, feutres: [] }));
     if (!etat.boites.length) etat.boites.push({ id: 'b1', nom: 'Ma boîte', feutres: [] });
@@ -48,7 +51,9 @@
       b.feutres.push({ n: norm(f.n), c: f.c, src: f.src });
     });
     etat.boites.forEach((b) => b.feutres.sort(comparer));
-  })();
+    vu = stocke();
+  }
+  charger();
   // etat.feutres = les feutres de la boîte courante (les écrans « boîte » et « photo » n'en voient qu'une)
   Object.defineProperty(etat, 'feutres', {
     get: () => (etat.boites.find((b) => b.id === etat.courante) || etat.boites[0]).feutres,
@@ -57,6 +62,7 @@
   const sauverFeutres = () => {
     ecrire(CLE_B, etat.boites.map((b) => ({ id: b.id, nom: b.nom })));
     ecrire(CLE_F, [].concat.apply([], etat.boites.map((b) => b.feutres.map((f) => ({ n: f.n, c: f.c, src: f.src, b: b.id })))));
+    vu = stocke();
   };
   const sauverProjets = () => ecrire(CLE_P, etat.projets);
   const boiteCourante = () => etat.boites.find((b) => b.id === etat.courante);
@@ -125,6 +131,53 @@
     location.hash = '#boite/' + b.id;
   });
 
+  // ----- Recevoir une boîte (lien #recevoir/<code>) -----
+  function erreurBoites(t) { const p = $('#boites-erreur'); p.textContent = t; p.hidden = !t; }
+  function rendreRecue() {
+    const r = etat.recue, bloc = $('#boite-recue');
+    bloc.hidden = !r;
+    if (!r) { bloc.innerHTML = ''; return; }
+    const deja = etat.boites.some((b) => P.coder(b) === r.code);
+    bloc.innerHTML = '<div class="petit">On t\'envoie une boîte</div><div class="nom">' + esc(r.nom) + '</div>' +
+      '<div class="petit">' + pluriel(r.feutres.length, 'feutre', 'feutres') + (deja ? ' · tu as déjà cette boîte, identique' : '') + '</div>' +
+      '<div class="bande">' + r.feutres.slice(0, 18).map((f) => '<i style="background:' + f.c + '"></i>').join('') + '</div>' +
+      '<div class="deux"><button type="button" class="bouton principal compact" data-recue="oui">Ajouter</button>' +
+      '<button type="button" class="bouton compact" data-recue="non">Non merci</button></div>';
+  }
+  function nomLibre(nom) {
+    const pris = (x) => etat.boites.some((b) => b.nom === x);
+    let x = nom;
+    for (let k = 2; pris(x); k++) x = nom.slice(0, 34) + ' (' + k + ')';
+    return x;
+  }
+  $('#boite-recue').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-recue]'), r = etat.recue;
+    if (!b || !r) return;
+    let cible = '#feutres';
+    if (b.dataset.recue === 'oui') {
+      const n = { id: 'b' + Date.now().toString(36), nom: nomLibre(r.nom), feutres: r.feutres.map((f) => ({ n: norm(f.n), c: f.c, src: f.src })).sort(comparer) };
+      etat.boites.push(n);
+      sauverFeutres();
+      cible = '#boite/' + n.id;
+    }
+    history.replaceState(null, '', '#feutres');   // recharger la page ne repropose pas la boîte
+    if (cible !== '#feutres') location.hash = cible; else route();
+  });
+  $('#btn-recevoir').addEventListener('click', () => {
+    const f = $('#form-recevoir');
+    f.hidden = !f.hidden;
+    erreurBoites('');
+    if (!f.hidden) { $('#recevoir-lien').value = ''; $('#recevoir-lien').focus(); }
+  });
+  $('#form-recevoir').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const r = P.decoder($('#recevoir-lien').value);
+    if (!r) return erreurBoites(LIEN_ABIME);
+    $('#form-recevoir').hidden = true;
+    if (location.hash === '#recevoir/' + r.code) route(); else location.hash = '#recevoir/' + r.code;
+  });
+  const LIEN_ABIME = 'Ce lien est incomplet ou abîmé. Copie-le en entier, ou demande qu\'on te le renvoie.';
+
   // ----- Une boîte -----
   function rendreFeutres() {
     const b = boiteCourante();
@@ -158,6 +211,26 @@
     etat.courante = null;
     sauverFeutres();
     location.hash = '#feutres';
+  });
+
+  // ----- Envoyer une boîte -----
+  function messageEnvoi(t) { const p = $('#envoi-message'); p.textContent = t; p.hidden = !t; }
+  $('#btn-envoyer').addEventListener('click', async () => {
+    const b = boiteCourante();
+    if (!b.feutres.length) return messageEnvoi('Cette boîte est vide : ajoute d\'abord des feutres.');
+    const faux = b.feutres.find((f) => !numOk(f.n));
+    if (faux) return messageEnvoi('Numéro à corriger avant l\'envoi : « ' + faux.n + ' ».');
+    messageEnvoi('');
+    const lien = location.href.split('#')[0] + '#recevoir/' + P.coder(b);
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Boîte de feutres : ' + b.nom, url: lien }); return; } catch (e) {
+        if (e.name === 'AbortError') return;       // partage annulé
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(lien);
+      messageEnvoi('Lien copié : colle-le dans un message.');
+    } catch (e) { prompt('Copie ce lien et envoie-le :', lien); }
   });
 
   function message(texte) {
@@ -478,8 +551,8 @@
     $('#nav').hidden = nom !== 'feutres' && nom !== 'coloriages' && nom !== 'boite';
     $('#nav-feutres').setAttribute('aria-current', nom === 'feutres' || nom === 'boite' ? 'page' : 'false');
     $('#nav-coloriages').setAttribute('aria-current', nom === 'coloriages' ? 'page' : 'false');
-    if (nom === 'feutres') rendreBoites();
-    else if (nom === 'boite') rendreFeutres();
+    if (nom === 'feutres') { rendreBoites(); rendreRecue(); }
+    else if (nom === 'boite') { messageEnvoi(''); rendreFeutres(); }
     else if (nom === 'coloriages') rendreColoriages();
     else if (nom === 'nouveau') rendreNouveau();
     else if (nom === 'photo') rendrePhoto();
@@ -488,6 +561,9 @@
   }
   function route() {
     let nom = (location.hash.slice(1) || 'feutres').split('/')[0];
+    // Le lien reste dans l'adresse tant qu'on n'a pas répondu : « Ouvrir dans le navigateur » le garde.
+    etat.recue = nom === 'recevoir' ? P.decoder(location.hash) : null;
+    erreurBoites(nom === 'recevoir' && !etat.recue ? LIEN_ABIME : '');
     if (['feutres', 'boite', 'coloriages', 'nouveau', 'photo', 'correspondance'].indexOf(nom) < 0) nom = 'feutres';
     if (nom === 'boite') {
       const id = location.hash.split('/')[1];
@@ -497,5 +573,13 @@
     afficher(nom);
   }
   window.addEventListener('hashchange', route);
+  // Un lien reçu s'ouvre souvent dans un nouvel onglet : l'ancien relit les boîtes, sinon il les écraserait.
+  function relire() {
+    if (document.hidden || stocke() === vu) return;
+    charger();
+    if (!/^#(photo|nouveau)/.test(location.hash)) route();
+  }
+  window.addEventListener('storage', relire);
+  document.addEventListener('visibilitychange', relire);
   route();
 })();
